@@ -278,7 +278,8 @@ body.chp{background:color-mix(in srgb,var(--cm,var(--pri)) 7%,var(--bg))}body.ch
 .sbt{display:block;border:0;resize:none;min-height:46px;max-height:320px;padding:12px 18px;border-radius:24px!important;background:var(--bg);color:var(--ink);font:inherit;line-height:1.7;margin:0;overflow-y:auto}
 a.sbt{display:flex;align-items:center;color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .sbt::placeholder{color:var(--mut)}textarea.sbt:focus{outline:2px solid var(--pri)}
-.sbp{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:700 13px Cairo,sans-serif;color:var(--ink);flex:none}
+.sbp{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:700 12px Cairo,sans-serif;color:var(--pri);flex:none}
+a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;text-overflow:ellipsis}.sbi{flex:none;color:var(--pri);display:flex}.sbi svg{width:22px;height:22px}
 .sbf .sbs{width:100%;justify-content:center;min-height:46px;margin-top:12px;font-size:15px}.sbf .sbs:disabled{opacity:.5}
 </style>
 </head>
@@ -380,10 +381,10 @@ ${flag(CFG.comments)?'<div id="cmx"><div id="cl"></div><div id="cr" role="status
 ${adSlot("article")}${rel.length?`<h2 class="h">اقرأ أيضاً</h2>${grid(rel)}`:""}</article>`},
 search(){return`<h1>نتائج البحث</h1><div id="res" style="margin-top:12px"></div>`},
 saved(){const s=saved();return`<h1>المحفوظات</h1><div style="height:12px"></div>`+grid(DATA.filter(a=>s.includes(String(a.id))))},
-submit(){const u=USER&&!USER.adm?USER:null,f=esc(String(u?u.name:"").split(" ")[0]),ph=u&&MOK("mediaPosts");return`${(SFL=[],"")}<h1>أرسل مشاركتك</h1><p>خبر، مناسبة، صورة، إعلان، ترشيح شخصية، اقتراح، تصحيح أو بلاغ. سنراجعها قبل النشر.</p>
-<form class="sbf" onsubmit="sub(event)">${u?`<p class="mu" style="margin:0 0 4px">ستُرسل المشاركة باسمك وببيانات حسابك.</p>`:`<p class="note">سجّل الدخول لإرسال مشاركتك. <button class="btn g" type="button" onclick="ul()">تسجيل الدخول</button></p>`}<label>نوع المشاركة</label><select class="inp" id="st">${["خبر","مناسبة","صورة أو فيديو","إعلان","ترشيح شخصية","اقتراح موضوع","تصحيح معلومة","شكوى أو بلاغ"].map(x=>`<option${PRE.startsWith(x)?" selected":""}>${x}</option>`).join("")}</select>
+submit(){const u=USER&&!USER.adm?USER:null,ph=u&&MOK("mediaPosts");return`${(SFL=[],"")}<h1>أرسل مشاركتك</h1><p>خبر، مناسبة، صورة، إعلان، ترشيح شخصية، اقتراح، تصحيح أو بلاغ. سنراجعها قبل النشر.</p>
+<form class="sbf" onsubmit="sub(event)">${u?`<div class="cmr sbw"><span class="av sbav">${avH(u)}</span><span><b>${esc(u.name)}</b><br><small class="mu">ستُرسل المشاركة باسمك وببيانات حسابك</small></span></div>`:`<p class="note">سجّل الدخول لإرسال مشاركتك. <button class="btn g" type="button" onclick="ul()">تسجيل الدخول</button></p>`}
 <label>العنوان</label><input class="inp" id="sn" maxlength="120" required placeholder="اكتب عنواناً مختصراً للمشاركة">
-<label>التفاصيل</label><div class="cmr sbc"><span class="av sbav">${avH(u||{})}</span><textarea class="cmi sbt" id="sx" rows="1" required placeholder="بم تفكر${f?" يا "+f:""}؟" oninput="sbGrow(this)">${esc(PRE)}</textarea>${ph?`<label class="sbp" title="إرفاق صور أو فيديو">${PHSVG}<span>صورة</span><input id="sf" type="file" accept="image/*,video/*" multiple hidden onchange="sfPick(this)"></label>`:""}</div>${ph?`<small class="mu">الصور والفيديو اختيارية: حتى 4 ملفات، والفيديو حتى 4 ميغابايت.</small><div class="pms" id="sfp"></div>`:""}<button class="btn g sbs"${u?"":" disabled"}>إرسال</button></form><div id="sr"></div><h2 class="h">تتبّع حالة مشاركتك</h2><div class="bar2"><input class="inp" id="tr" dir="ltr" placeholder="الرقم المرجعي SR-..."><button class="btn o" type="button" onclick="trk()">تتبّع</button></div><div id="trr"></div>`},
+<label>التفاصيل</label><div class="cmr sbc"><textarea class="cmi sbt" id="sx" rows="3" required placeholder="اكتب تفاصيل مشاركتك" oninput="sbGrow(this)">${esc(PRE)}</textarea>${ph?`<label class="sbp" title="إرفاق صور أو فيديو"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.4 3.4 0 014.8 4.8l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg><span>مرفقات</span><input id="sf" type="file" accept="image/*,video/*" multiple hidden onchange="sfPick(this)"></label>`:""}</div>${ph?`<small class="mu">المرفقات اختيارية: حتى 4 صور أو فيديو، والفيديو حتى 4 ميغابايت.</small><div class="pms" id="sfp"></div>`:""}<button class="btn g sbs"${u?"":" disabled"}>إرسال</button></form><div id="sr"></div>`},
 contact(){return`<h1>تواصل معنا</h1><p>لنشر خبر أو مناسبة أو الإعلان معنا:</p>${soc(1)}<a class="btn o" href="#submit">نموذج المشاركة</a>`}
 };
 const post=async p=>{p.date=new Date().toISOString();p.ref=p.ref||"SR-"+Date.now().toString(36).toUpperCase();if(!API_URL)return{error:"لم يُضبط رابط الاستقبال بعد"};const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);try{return await(await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(p),signal:c.signal})).json()}catch(e){return{error:e.name==="AbortError"?"انتهت مهلة الاتصال، أعد المحاولة":"تعذر الاتصال، تحقق من الإنترنت وأعد المحاولة"}}finally{clearTimeout(t)}};
@@ -421,11 +422,10 @@ function bk(id){let s=saved();s=s.includes(id)?s.filter(x=>x!==id):[...s,id];ls(
 function tst(t,ms){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),ms||2200)}
 function cp(u){u=u||location.href;navigator.clipboard?navigator.clipboard.writeText(u).then(()=>tst("تم نسخ الرابط"),()=>tst("تعذر النسخ")):tst("المتصفح لا يدعم النسخ")}
 addEventListener("scroll",()=>{const b=$("#rp");if(b){const h=document.documentElement;b.style.transform="scaleX("+Math.min(1,scrollY/Math.max(1,h.scrollHeight-innerHeight))+")"}},{passive:true});
-async function sub(e){e.preventDefault();const f=e.target,r=$("#sr"),ref="SR-"+Date.now().toString(36).toUpperCase(),p={ref,type:$("#st").value,title:$("#sn").value.trim(),text:$("#sx").value,token:USER&&USER.token};
+async function sub(e){e.preventDefault();const f=e.target,r=$("#sr"),ref="SR-"+Date.now().toString(36).toUpperCase(),p={ref,type:"مشاركة",title:$("#sn").value.trim(),text:$("#sx").value,token:USER&&USER.token};
  if(!API_URL){if(WHATSAPP){open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(`${p.type} (${ref})\n${p.name} - ${p.contact}\n${p.text}`));stt(r,"ok","تم تجهيز رسالتك على واتساب.")}else stt(r,"er","لم يُضبط رابط الاستقبال بعد.");return}
  busy(f,1);stt(r,"",WAIT+" جارٍ إرسال مشاركتك");if(SFL.length){try{p.media=[];p.token=USER&&USER.token;for(let i=0;i<SFL.length;i++){stt(r,"",WAIT+` جارٍ رفع الملف ${i+1} من ${SFL.length}`);p.media.push((await mdUp(SFL[i].f,"post")).key)}}catch(x){busy(f,0);stt(r,"er",esc(x.message));return}}const j=await post(p);busy(f,0);
- if(j.ok){PRE="";f.reset();sbGrow($("#sx"));sfClr();stt(r,"ok",`وصلت مشاركتك بنجاح وهي الآن <b>قيد المراجعة</b>.<br>رقمك المرجعي: <b dir="ltr">${ref}</b> (احتفظ به لتتبع الحالة)`);$("#tr").value=ref}else stt(r,"er",esc(j.error||"تعذر الإرسال، أعد المحاولة"))}
-async function trk(){const v=$("#tr").value.trim(),r=$("#trr");if(!v)return;stt(r,"",WAIT);try{const j=await fetch(API_URL+"?type=status&ref="+encodeURIComponent(v)).then(x=>x.json()),M={"جديد":"قيد المراجعة","مقبول":"تم قبولها وسيجري نشرها","مرفوض":"لم يتم قبولها"};j.status==="غير موجود"?stt(r,"er","لا توجد مشاركة بهذا الرقم"):stt(r,"ok","حالة المشاركة: <b>"+esc(M[j.status]||j.status)+"</b>")}catch(x){stt(r,"er","تعذر الاتصال، أعد المحاولة")}}
+ if(j.ok){PRE="";f.reset();sbGrow($("#sx"));sfClr();stt(r,"ok",`وصلت مشاركتك بنجاح وهي الآن <b>قيد المراجعة</b>.<br>تابع حالتها من <a href="#profile" style="text-decoration:underline">ملفك الشخصي</a>.`)}else stt(r,"er",esc(j.error||"تعذر الإرسال، أعد المحاولة"))}
  let KEEP=0;
 function clean(h){const d=new DOMParser().parseFromString("<body>"+h,"text/html").body,OK="P BR B STRONG I EM U H2 H3 UL OL LI A BLOCKQUOTE SPAN DIV FONT HR".split(" ");
  (function w(n){[...n.childNodes].forEach(c=>{if(c.nodeType===3)return;if(c.nodeType!==1){c.remove();return}w(c);const t=c.tagName;
@@ -444,7 +444,7 @@ function route(){
  document.body.classList.toggle("gate",!USER);{const c=/^#(chat-|messages$)/.test(location.hash);document.body.classList.toggle("chp",c);if(!c)document.body.style.removeProperty("--cm")}
  const h=location.hash.slice(1)||"home";let k=h,v;
  if(/^s-\d+$/.test(h)){k="section";v=+h.slice(2)}else if(h.startsWith("a-")){k="article";v=h.slice(2)}else if(h.startsWith("n-")){k="anotice";v=h.slice(2)}
- if(!USER){gate();return}if(h.startsWith("u-")){app.innerHTML='<div id="pu"></div>';puLoad(h.slice(2))}else if(h==="friends"){app.innerHTML='<div id="fr"></div>';frLoad()}else if(h==="chats"||h.startsWith("chat-")){if(!$("#ch")||$("#ch").dataset.h!==h){app.innerHTML='<div id="ch"></div>';$("#ch").dataset.h=h;chLoad(h)}}else if(h==="messages"){if(!$("#mg"))app.innerHTML='<div id="mg"></div>';mgLoad()}else if(h==="profile"){app.innerHTML='<div id="pfe"></div><div id="pf"></div>';pfExtra();pfLoad()}else if(PAGES[h]){setTimeout(ntLoad);app.innerHTML=`<h1>${esc(PAGES[h][0])}</h1><div class="rich">${rich(PAGES[h][1])}</div>`}else app.innerHTML=(view[k]||view.home)(v);
+ if(!USER){gate();return}if(h.startsWith("u-")){app.innerHTML='<div id="pu"></div>';puLoad(h.slice(2))}else if(h==="friends"){app.innerHTML='<div id="fr"></div>';frLoad()}else if(h==="chats"||h.startsWith("chat-")){if(!$("#ch")||$("#ch").dataset.h!==h){app.innerHTML='<div id="ch"></div>';$("#ch").dataset.h=h;chLoad(h)}}else if(h==="messages"){if(!$("#mg"))app.innerHTML='<div id="mg"></div>';mgLoad()}else if(h==="profile"){app.innerHTML='<div id="pfe"></div><div id="pf"></div><div id="psb"></div>';pfExtra();pfLoad();psLoad()}else if(PAGES[h]){setTimeout(ntLoad);app.innerHTML=`<h1>${esc(PAGES[h][0])}</h1><div class="rich">${rich(PAGES[h][1])}</div>`}else app.innerHTML=(view[k]||view.home)(v);
  const isH=!h.startsWith("u-")&&h!=="friends"&&!h.startsWith("chat")&&h!=="messages"&&h!=="profile"&&!PAGES[h]&&(k==="home"||!view[k]);document.body.classList.toggle("home",isH);
  if(k==="search"){document.body.classList.add("so");const q=$("#hq");if(q&&q.value!==Q)q.value=Q;ds(Q);if(!Q&&q&&!KEEP)q.focus()}else if(document.activeElement!==$("#hq"))document.body.classList.remove("so");
  if($("#dw").classList.contains("open"))drawer();
@@ -892,6 +892,9 @@ if(j.error==="expired"){uOut(1);return}if(j.ok){MSD="";const x=$("#mgt");if(x)x.
 /* ===== الملف الشخصي ===== */
 
 let PF=null,PFT="",PFE=0;
+const PSL={"جديد":"قيد المراجعة","مقبول":"تم قبولها وسيجري نشرها","معتمد":"تم قبولها وسيجري نشرها","مرفوض":"لم يتم قبولها"};
+async function psLoad(){const b=$("#psb");if(!b||!USER||USER.adm)return;b.innerHTML=`<h2 class="h">مشاركاتي</h2><div id="psl">${WAIT}</div>`;const j=await post({action:"mySubs",token:USER.token}),l=$("#psl");if(!l||$("#psb")!==b)return;if(j.error==="expired"){uOut(1);return}if(j.error||!j.list){l.innerHTML='<p class="mu">تعذر تحميل مشاركاتك، حاول لاحقاً.</p>';return}
+ l.innerHTML=j.list.length?j.list.map(x=>`<div class="pfc" style="justify-content:space-between;gap:10px"><span><b>${esc(x.t||"مشاركة")}</b><br><small class="mu">${esc(x.d)}</small></span><b>${esc(PSL[x.s]||x.s)}</b></div>`).join(""):'<p class="mu">لم ترسل أي مشاركة بعد.</p><a class="btn g" href="#submit">أرسل مشاركتك</a>'}
 function pfExtra(){const b=$("#pfe");if(b)b.innerHTML=""}
 async function whoRx(id){const b=$("#who");if(b.innerHTML){b.innerHTML="";return}if(!USER||USER.adm){ul();return}b.innerHTML=WAIT;const j=await chApi({action:"reactors",ref:id});if(!j.list){b.textContent=j.error||"تعذر التحميل";return}
 const N={like:"👍",love:"❤️",haha:"😂",wow:"😮",sad:"😢",angry:"😡"};b.innerHTML=`<div class="mgm"><b>التفاعلات: ${+j.total}</b><p>${Object.entries(j.counts).map(([k,n])=>`${N[k]||""} ${+n}`).join("، ")}</p>${j.list.map(x=>`<div>${N[x.k]||""} ${nm(x)}</div>`).join("")}</div>`}
@@ -1007,9 +1010,8 @@ addEventListener("hashchange",()=>{nmSync()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)fbCt()});
 setInterval(fbCt,60000);setTimeout(()=>{fbTabs();fbCt()},400);
 /* الرئيسية: صندوق المشاركة */
-const PHSVG='<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="11" fill="#45bd62"/><circle cx="18" cy="17" r="4" fill="#fff"/><path d="M8 38l11-12 7 7 6-6 8 11z" fill="#fff"/></svg>';
 function fbCompose(){if(!USER||USER.adm)return"";const f=esc(String(USER.name||"").split(" ")[0]);
- return`<div class="cmp"><div class="cmr sbc"><span class="av sbav">${avH(USER)}</span><a class="cmi sbt" href="#submit">بم تفكر يا ${f}؟</a>${MOK("mediaPosts")?`<a class="sbp" href="#submit" aria-label="إرفاق صورة">${PHSVG}<span>صورة</span></a>`:""}</div></div>`}
+ return`<div class="cmp"><div class="cmr sbc"><span class="av sbav">${avH(USER)}</span><a class="cmi sbt" href="#submit"><span class="sbx">شاركنا خبراً أو مناسبة يا ${f}</span><span class="sbi" aria-hidden="true">${ic("send")}</span></a></div></div>`}
 {const o=view.home;view.home=function(){return fbCompose()+o.apply(this,arguments)}}
 /* صفحة الخدمات / القائمة */
 view.services=()=>{if(!USER)return"";
