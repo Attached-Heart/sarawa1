@@ -293,9 +293,9 @@ async function doPost(env, request) {
 /* ============ الأدوار ودخول الإدارة (Code-3 07-roles-login) ============ */
 const ROLES = {
   owner: ['*'],
-  chief: ['getAll', 'ver', 'stats', 'saveArticle', 'delArticle', 'setStatus', 'delRow', 'replyComment', 'upload', 'sendNotice', 'delNotice', 'fbPost', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
+  chief: ['getAll', 'ver', 'stats', 'saveArticle', 'delArticle', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'upload', 'sendNotice', 'delNotice', 'fbPost', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
   editor: ['getAll', 'ver', 'saveArticle', 'upload'],
-  moderator: ['getAll', 'ver', 'setStatus', 'delRow', 'replyComment', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
+  moderator: ['getAll', 'ver', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
   ads: ['getAll', 'ver', 'saveConfig', 'upload']
 };
 const S_ = x => x == null ? '' : String(x);
@@ -416,7 +416,7 @@ async function noticeH_(env, p, me) {
 }
 
 /* ============ موزّع الإدارة (Code-4 08-admin-router) ============ */
-const MUT = ['saveArticle', 'delArticle', 'saveConfig', 'setStatus', 'delRow', 'replyComment', 'comDel', 'comSet', 'comReply'];
+const MUT = ['saveArticle', 'delArticle', 'saveConfig', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'comDel', 'comSet', 'comReply'];
 async function admin_(env, p) { const r = await run_(env, p); if (MUT.indexOf(p.action) >= 0) await bump_(env); return r; }
 async function run_(env, p) {
   if (p.action === 'login') return login_(env, p);
@@ -456,7 +456,7 @@ async function settingsH_(env, p, me) {
       const r = me.role, o = { role: r, name: me.name, v: await aver_(env) };
       if (r === 'owner' || r === 'ads') o.cfg = await cfg_(env);
       if (['owner', 'chief', 'editor'].indexOf(r) >= 0) o.arts = (await all(env, 'SELECT * FROM "المقالات" ORDER BY _rowid')).map(obj_);
-      if (['owner', 'chief', 'moderator'].indexOf(r) >= 0) { o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media'])); o.coms = await withRow_(env, 'التعليقات', COMC); }
+      if (['owner', 'chief', 'moderator'].indexOf(r) >= 0) { o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend'])); o.coms = await withRow_(env, 'التعليقات', COMC); }
       if (r === 'owner' || r === 'chief') {
         o.stats = {
           pub: await cnt_(env, `SELECT COUNT(*) AS n FROM "المقالات" WHERE status = 'منشور'`),
@@ -592,6 +592,13 @@ async function commentsH_(env, p, me) {
       if (OKS.indexOf(p.sheet) < 0) return J({ error: 'bad sheet' });
       await run(env, `UPDATE "${p.sheet}" SET status = ? WHERE _rowid = ?`, artVal_(p.status), rowId_(p.row));
       return J({ ok: 1 });
+    case 'subEdit': { /* قبول أو رفض تعديل عضو على مشاركة منشورة */
+      if (!(p.row >= 2)) return J({ error: 'bad request' });
+      const x = await one(env, 'SELECT pend FROM "المشاركات" WHERE _rowid = ?', rowId_(p.row)), q = x && subJson_(x.pend);
+      if (p.ok && q) await run(env, "UPDATE \"المشاركات\" SET text = ?, pend = '' WHERE _rowid = ?", String(q.text).slice(0, 3000), rowId_(p.row));
+      else await run(env, "UPDATE \"المشاركات\" SET pend = '' WHERE _rowid = ?", rowId_(p.row));
+      return J({ ok: 1 });
+    }
     case 'delRow':
       if (OKS.indexOf(p.sheet) < 0 || !(p.row >= 2)) return J({ error: 'bad request' });
       await run(env, `DELETE FROM "${p.sheet}" WHERE _rowid = ?`, rowId_(p.row));
@@ -757,12 +764,35 @@ async function memLogin_(env, p) {
   if (!(r.meta && r.meta.changes)) return J({ error: 'هذا الحساب محظور' });
   return J({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) });
 }
-/* مشاركاتي: حالة مشاركات العضو فقط، بلا أي رقم مرجعي */
+/* مشاركاتي: يعرضها العضو ويعدّلها. غير المنشورة (جديد/مرفوض) تُعدَّل مباشرة، وبعد القبول يُحفظ التعديل معلّقًا حتى توافق الإدارة */
+const subSplit_ = t => { t = String(t || ''); const k = t.indexOf('\n\n'); return k > 0 && k <= 120 ? [t.slice(0, k), t.slice(k + 2)] : [t.slice(0, 60), t]; };
+const subJson_ = v => { try { const q = JSON.parse(v || 'null'); return q && q.text ? q : null; } catch (e) { return null; } };
+const subOpen_ = st => ['جديد', 'مرفوض', '', null, undefined].indexOf(st) >= 0;
 async function mySubs_(env, p) {
   const m = await memOf_(env, p.token); if (!m || m.status === 'محظور') return J({ error: 'expired' });
   await ensurePostCol_(env);
-  const rows = await all(env, 'SELECT date, text, status FROM "المشاركات" WHERE uid = ? ORDER BY _rowid DESC LIMIT 30', await uh_(m.uid));
-  return J({ list: rows.map(r => ({ d: String(r.date || '').slice(0, 10), t: String(r.text || '').split('\n')[0].slice(0, 120), s: String(r.status || 'جديد') })) });
+  const rows = await all(env, 'SELECT ref, date, text, status, pend FROM "المشاركات" WHERE uid = ? ORDER BY _rowid DESC LIMIT 30', await uh_(m.uid));
+  return J({ list: rows.map(r => ({ r: String(r.ref || ''), d: String(r.date || '').slice(0, 10), t: subSplit_(r.text)[0], s: String(r.status || 'جديد'), p: subJson_(r.pend) ? 1 : 0 })) });
+}
+async function mySub_(env, p) {
+  const m = await memOf_(env, p.token); if (!m || m.status === 'محظور') return J({ error: 'expired' });
+  await ensurePostCol_(env);
+  const x = await one(env, 'SELECT date, text, status, media, pend FROM "المشاركات" WHERE ref = ? AND uid = ? ORDER BY _rowid LIMIT 1', String(p.ref || '').slice(0, 40), await uh_(m.uid));
+  if (!x) return J({ error: 'المشاركة غير موجودة' });
+  const [t, b] = subSplit_(x.text), q = subJson_(x.pend), pd = q ? subSplit_(q.text) : null;
+  return J({ d: String(x.date || '').slice(0, 10), t, b, s: String(x.status || 'جديد'), direct: subOpen_(x.status), media: String(x.media || '').split(',').filter(k => /^[0-9a-f-]{36}\.(jpg|mp4|webm)$/.test(k)), pend: pd ? { t: pd[0], b: pd[1] } : null });
+}
+async function editSub_(env, p) {
+  const m = await memOf_(env, p.token); if (!m || m.status === 'محظور') return J({ error: 'expired' });
+  await ensurePostCol_(env);
+  const x = await one(env, 'SELECT _rowid, status FROM "المشاركات" WHERE ref = ? AND uid = ? ORDER BY _rowid LIMIT 1', String(p.ref || '').slice(0, 40), await uh_(m.uid));
+  if (!x) return J({ error: 'المشاركة غير موجودة' });
+  const ttl = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), body = String(p.text || '').trim().slice(0, 2800);
+  if (!ttl || !body) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
+  const text = ttl + '\n\n' + body;
+  if (subOpen_(x.status)) { await run(env, "UPDATE \"المشاركات\" SET text = ?, status = 'جديد', pend = '' WHERE _rowid = ?", text, x._rowid); await bump_(env); return J({ ok: 1, mode: 'direct' }); }
+  await run(env, 'UPDATE "المشاركات" SET pend = ? WHERE _rowid = ?', JSON.stringify({ text, ts: new Date().toISOString() }), x._rowid);
+  await bump_(env); return J({ ok: 1, mode: 'pending' });
 }
 async function delMine_(env, p) {
   const m = await actor_(env, p.token); if (!m) return J({ error: 'expired' });
@@ -943,6 +973,7 @@ async function ensurePostCol_(env) {
   const cols = (await all(env, 'PRAGMA table_info("المشاركات")')).map(r => r.name);
   if (cols.indexOf('media') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN media'); } catch (e) {} }
   if (cols.indexOf('uid') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN uid'); } catch (e) {} }
+  if (cols.indexOf('pend') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN pend'); } catch (e) {} }
   postCol_ = true;
 }
 /* التحقق من مفاتيح ملفات مرفوعة مسبقاً قبل ربطها برسالة أو مشاركة */
@@ -1295,7 +1326,7 @@ async function reportArt_(env, p) {
 /* ---- توزيع إجراءات الأعضاء العامة (MEMA_) ---- */
 const MEMA_ = {
   watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_,
-  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_,
+  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_, mySub: mySub_, editSub: editSub_,
   me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m) }) : J({ error: 'expired' }); }
 };
 
