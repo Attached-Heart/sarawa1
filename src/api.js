@@ -648,7 +648,7 @@ async function membersH_(env, p, me) {
       const list = [];
       for (const m of await all(env, 'SELECT * FROM "الأعضاء" ORDER BY _rowid DESC')) {
         const h = await uh_(m.uid);
-        list.push({ uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: me.role === 'moderator' ? '' : S_(m.email), av: S_(m.avatar), role: m.role || 'member', st: m.status || 'نشط', created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
+        list.push({ uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: me.role === 'moderator' ? '' : (S_(m.email) || S_(m.phone)), av: S_(m.avatar), role: m.role || 'member', st: m.status || 'نشط', created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
       }
       return J({ list });
     }
@@ -721,27 +721,29 @@ async function vFb_(tok, aid) {
   return { id: j.id, name: j.name || '', email: j.email || '', link: j.link || '', avatar: (j.picture && j.picture.data && j.picture.data.url) || '' };
 }
 /* دخول البريد وكلمة السر عبر Firebase Auth: نتحقق من رمز الدخول عند جوجل نفسه بمفتاح المشروع المضبوط من الإدارة */
-async function vFire_(idToken, key, name, needVerify) {
+async function vFire_(idToken, key, name, needVerify, A) {
   const bad = () => new VErr('تعذر التحقق من الحساب');
   let r; try { r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(String(key || '')), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: String(idToken || '') }) }); } catch (e) { throw bad(); }
   if (r.status !== 200) throw bad();
   let j; try { j = await r.json(); } catch (e) { throw bad(); }
   const x = j && j.users && j.users[0];
   if (!x || !x.localId || x.disabled) throw new VErr('رمز الدخول غير صالح');
-  if (needVerify && !x.emailVerified) throw new VErr('unverified'); /* الإدارة تشترط تأكيد البريد */
-  const em = String(x.email || '');
-  return { id: x.localId, name: x.displayName || String(name || '').trim().slice(0, 60) || em.split('@')[0], email: em, avatar: x.photoUrl || '' };
+  const em = String(x.email || ''), ph = !em && x.phoneNumber ? String(x.phoneNumber) : '';
+  /* الإدارة تتحكم في كل طريقة: الهاتف يلزم تفعيله، والبريد قد يكون موقوفًا */
+  if (ph ? (A || {}).phone !== 'نعم' : (A || {}).noEmail === 'نعم') throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل');
+  if (needVerify && !ph && !x.emailVerified) throw new VErr('unverified'); /* الإدارة تشترط تأكيد البريد */
+  return { id: x.localId, name: x.displayName || String(name || '').trim().slice(0, 60) || (ph ? 'عضو ' + ph.slice(-4) : em.split('@')[0]), email: em, phone: ph, avatar: x.photoUrl || '' };
 }
 async function memLogin_(env, p) {
   const g = p.action === 'authGoogle', fe = p.action === 'authFire', A = (await cfg_(env)).auth || {};
   let u;
-  try { if (!(g ? A.google : fe ? A.fire : A.fb)) throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل'); u = g ? await vGoogle_(p.cred, A.google) : fe ? await vFire_(p.idToken, A.fire, p.name, A.verify === 'نعم') : await vFb_(p.token, A.fb); }
+  try { if (!(g ? A.google : fe ? A.fire : A.fb)) throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل'); u = g ? await vGoogle_(p.cred, A.google) : fe ? await vFire_(p.idToken, A.fire, p.name, A.verify === 'نعم', A) : await vFb_(p.token, A.fb); }
   catch (e) { return J({ error: e instanceof VErr ? e.message : (g ? 'تعذر التحقق من حساب جوجل' : fe ? 'تعذر التحقق من الحساب' : 'تعذر التحقق من حساب فيسبوك') }); }
   const uid = (g ? 'g_' : fe ? 'e_' : 'f_') + u.id, fx = v => String(v || '').slice(0, 150), av = /^https:\/\//.test(u.avatar) ? u.avatar.slice(0, 500) : '', now = new Date().toISOString();
   /* إدراج أو تحديث بعبارة واحدة؛ المحظور لا يُحدَّث فيرجع changes = 0 */
   await ensureMemCols_(env);
   const fl = FB_LINK_ON_ && u.link ? cleanLink_(u.link, FB_HOSTS_) : '';
-  const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور'`, uid, g ? 'google' : fe ? 'email' : 'facebook', fx(u.name) || 'عضو', fx(u.email), av, av, fl || '', now, now);
+  const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, phone, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET phone = CASE WHEN COALESCE(excluded.phone, '') <> '' THEN excluded.phone ELSE "الأعضاء".phone END, avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور'`, uid, g ? 'google' : fe ? (u.phone ? 'phone' : 'email') : 'facebook', fx(u.name) || 'عضو', fx(u.email), fx(u.phone), av, av, fl || '', now, now);
   if (!(r.meta && r.meta.changes)) return J({ error: 'هذا الحساب محظور' });
   return J({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) });
 }
@@ -767,7 +769,7 @@ let memCols_ = false;
 async function ensureMemCols_(env) {
   if (memCols_) return;
   const cols = (await all(env, 'PRAGMA table_info("الأعضاء")')).map(r => r.name);
-  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
+  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
   memCols_ = true;
 }
 /* من يرى كل حقل: me = صاحب الملف فقط، friends = أصدقاؤه، all = كل أعضاء المجلة */
