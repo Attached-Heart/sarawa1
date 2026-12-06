@@ -259,6 +259,7 @@ async function doPost(env, request) {
       p.name = mem.name; p.contact = mem.email || mem.uid;
     } else return J({ error: 'سجّل الدخول أولاً للتعليق' });
   }
+  let pu = '';
   /* المشاركات: بيانات العضو تُؤخذ من حسابه لا من النموذج، والعنوان يُحفظ أول سطر في النص */
   if (!isC && !map[p.type] && p.type !== 'اشتراك') {
     const pm = await memOf_(env, p.token);
@@ -266,7 +267,7 @@ async function doPost(env, request) {
     if (pm.status === 'محظور') return J({ error: 'حسابك محظور' });
     const ttl = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), body = String(p.text || '').trim();
     if (!ttl || !body) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
-    p.name = pm.name; p.contact = pm.email || pm.phone || pm.uid; p.text = ttl + '\n\n' + body;
+    pu = await uh_(pm.uid); p.name = pm.name; p.contact = pm.email || pm.phone || pm.uid; p.text = ttl + '\n\n' + body;
   }
   const need = isC ? [p.name, p.text] : p.type === 'اشتراك' ? [/@/.test(p.contact) && p.contact] : map[p.type] ? [1] : [p.name, p.contact, p.text];
   if (need.some(x => !String(x || '').trim())) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
@@ -282,7 +283,7 @@ async function doPost(env, request) {
   const tbl = map[p.type] || 'المشاركات', ref = s(p.ref, 40), status = auto ? 'معتمد' : 'جديد';
   const base = [ref, p.date == null ? '' : p.date, p.type == null ? '' : p.type, s(p.name, 100), s(p.contact, 150), s(p.text, 3000), status];
   if (isC) await run(env, 'INSERT INTO "التعليقات"(ref, date, type, name, contact, text, status, reply, id, parent, uid, avatar) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ...base, '', cid, s(p.parent, 60), mem ? await uh_(mem.uid) : '', mem ? mem.avatar : '');
-  else if (mk.length) { await ensurePostCol_(env); await run(env, 'INSERT INTO "المشاركات"(ref, date, type, name, contact, text, status, media) VALUES(?, ?, ?, ?, ?, ?, ?, ?)', ...base, mk.join(',')); }
+  else if (mk.length || pu) { await ensurePostCol_(env); await run(env, 'INSERT INTO "المشاركات"(ref, date, type, name, contact, text, status, media, uid) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)', ...base, mk.join(','), pu); }
   else await run(env, `INSERT INTO "${tbl}"(ref, date, type, name, contact, text, status) VALUES(?, ?, ?, ?, ?, ?, ?)`, ...base);
   if (auto) await kdel(env, 'cm' + ref + '@' + await ver_(env), 'rx' + ref);
   if (!map[p.type] || isC || p.type === 'اشتراك') await bumpA_(env);
@@ -756,6 +757,13 @@ async function memLogin_(env, p) {
   if (!(r.meta && r.meta.changes)) return J({ error: 'هذا الحساب محظور' });
   return J({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) });
 }
+/* مشاركاتي: حالة مشاركات العضو فقط، بلا أي رقم مرجعي */
+async function mySubs_(env, p) {
+  const m = await memOf_(env, p.token); if (!m || m.status === 'محظور') return J({ error: 'expired' });
+  await ensurePostCol_(env);
+  const rows = await all(env, 'SELECT date, text, status FROM "المشاركات" WHERE uid = ? ORDER BY _rowid DESC LIMIT 30', await uh_(m.uid));
+  return J({ list: rows.map(r => ({ d: String(r.date || '').slice(0, 10), t: String(r.text || '').split('\n')[0].slice(0, 120), s: String(r.status || 'جديد') })) });
+}
 async function delMine_(env, p) {
   const m = await actor_(env, p.token); if (!m) return J({ error: 'expired' });
   const x = await one(env, 'SELECT _rowid, ref FROM "التعليقات" WHERE id = ? AND uid = ?', String(p.id), await uh_(m.uid));
@@ -934,6 +942,7 @@ async function ensurePostCol_(env) {
   if (postCol_) return;
   const cols = (await all(env, 'PRAGMA table_info("المشاركات")')).map(r => r.name);
   if (cols.indexOf('media') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN media'); } catch (e) {} }
+  if (cols.indexOf('uid') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN uid'); } catch (e) {} }
   postCol_ = true;
 }
 /* التحقق من مفاتيح ملفات مرفوعة مسبقاً قبل ربطها برسالة أو مشاركة */
@@ -1286,7 +1295,7 @@ async function reportArt_(env, p) {
 /* ---- توزيع إجراءات الأعضاء العامة (MEMA_) ---- */
 const MEMA_ = {
   watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_,
-  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_,
+  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_,
   me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m) }) : J({ error: 'expired' }); }
 };
 
