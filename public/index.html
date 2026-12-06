@@ -272,11 +272,13 @@ body.chp{background:color-mix(in srgb,var(--cm,var(--pri)) 7%,var(--bg))}body.ch
 .lg .lgn{font-size:12px;margin:14px 0 0;line-height:1.8}.lg #ur{margin-top:10px}.lg #ur:empty{display:none}.lg .lgh+.note{margin-top:0}
 .grc-badge,.grecaptcha-badge{visibility:hidden}
 
-/* ===== نموذج المشاركة بشكل صندوق النشر ===== */
-.sbf .sbw{margin:6px 0 10px;gap:10px}.sbf .sbw .av{width:42px;height:42px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--line)}
-.sbf .sbc{align-items:flex-end;gap:10px}.sbf .sbt{display:block;border:0;resize:none;min-height:46px;max-height:320px;padding:12px 18px;border-radius:24px!important;background:var(--bg);color:var(--ink);font:inherit;line-height:1.7;margin:0;overflow-y:auto}
-.sbf .sbt::placeholder{color:var(--mut)}.sbf .sbt:focus{outline:2px solid var(--pri)}
-.sbf .sbp{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:700 13px Cairo,sans-serif;color:var(--ink);flex:none}
+/* ===== صندوق النشر: الرئيسية وصفحة المشاركة بنفس الشكل ===== */
+.sbav{width:42px;height:42px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--line)}
+.sbc{align-items:flex-end;gap:10px}.cmp .sbc{align-items:center}
+.sbt{display:block;border:0;resize:none;min-height:46px;max-height:320px;padding:12px 18px;border-radius:24px!important;background:var(--bg);color:var(--ink);font:inherit;line-height:1.7;margin:0;overflow-y:auto}
+a.sbt{display:flex;align-items:center;color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sbt::placeholder{color:var(--mut)}textarea.sbt:focus{outline:2px solid var(--pri)}
+.sbp{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:700 13px Cairo,sans-serif;color:var(--ink);flex:none}
 .sbf .sbs{width:100%;justify-content:center;min-height:46px;margin-top:12px;font-size:15px}.sbf .sbs:disabled{opacity:.5}
 </style>
 </head>
@@ -379,9 +381,9 @@ ${adSlot("article")}${rel.length?`<h2 class="h">اقرأ أيضاً</h2>${grid(r
 search(){return`<h1>نتائج البحث</h1><div id="res" style="margin-top:12px"></div>`},
 saved(){const s=saved();return`<h1>المحفوظات</h1><div style="height:12px"></div>`+grid(DATA.filter(a=>s.includes(String(a.id))))},
 submit(){const u=USER&&!USER.adm?USER:null,f=esc(String(u?u.name:"").split(" ")[0]),ph=u&&MOK("mediaPosts");return`${(SFL=[],"")}<h1>أرسل مشاركتك</h1><p>خبر، مناسبة، صورة، إعلان، ترشيح شخصية، اقتراح، تصحيح أو بلاغ. سنراجعها قبل النشر.</p>
-<form class="sbf" onsubmit="sub(event)">${u?`<div class="cmr sbw"><span class="av">${avH(u)}</span><span><b>${esc(u.name)}</b><br><small class="mu">ستُرسل المشاركة باسمك وببيانات حسابك</small></span></div>`:`<p class="note">سجّل الدخول لإرسال مشاركتك. <button class="btn g" type="button" onclick="ul()">تسجيل الدخول</button></p>`}<label>نوع المشاركة</label><select class="inp" id="st">${["خبر","مناسبة","صورة أو فيديو","إعلان","ترشيح شخصية","اقتراح موضوع","تصحيح معلومة","شكوى أو بلاغ"].map(x=>`<option${PRE.startsWith(x)?" selected":""}>${x}</option>`).join("")}</select>
+<form class="sbf" onsubmit="sub(event)">${u?`<p class="mu" style="margin:0 0 4px">ستُرسل المشاركة باسمك وببيانات حسابك.</p>`:`<p class="note">سجّل الدخول لإرسال مشاركتك. <button class="btn g" type="button" onclick="ul()">تسجيل الدخول</button></p>`}<label>نوع المشاركة</label><select class="inp" id="st">${["خبر","مناسبة","صورة أو فيديو","إعلان","ترشيح شخصية","اقتراح موضوع","تصحيح معلومة","شكوى أو بلاغ"].map(x=>`<option${PRE.startsWith(x)?" selected":""}>${x}</option>`).join("")}</select>
 <label>العنوان</label><input class="inp" id="sn" maxlength="120" required placeholder="اكتب عنواناً مختصراً للمشاركة">
-<label>التفاصيل</label><div class="cmr sbc"><textarea class="cmi sbt" id="sx" rows="1" required placeholder="بم تفكر${f?" يا "+f:""}؟" oninput="sbGrow(this)">${esc(PRE)}</textarea>${ph?`<label class="sbp" title="إرفاق صور أو فيديو"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="11" fill="#45bd62"/><circle cx="18" cy="17" r="4" fill="#fff"/><path d="M8 38l11-12 7 7 6-6 8 11z" fill="#fff"/></svg><span>صورة</span><input id="sf" type="file" accept="image/*,video/*" multiple hidden onchange="sfPick(this)"></label>`:""}</div>${ph?`<small class="mu">الصور والفيديو اختيارية: حتى 4 ملفات، والفيديو حتى 4 ميغابايت.</small><div class="pms" id="sfp"></div>`:""}<button class="btn g sbs"${u?"":" disabled"}>إرسال</button></form><div id="sr"></div><h2 class="h">تتبّع حالة مشاركتك</h2><div class="bar2"><input class="inp" id="tr" dir="ltr" placeholder="الرقم المرجعي SR-..."><button class="btn o" type="button" onclick="trk()">تتبّع</button></div><div id="trr"></div>`},
+<label>التفاصيل</label><div class="cmr sbc"><span class="av sbav">${avH(u||{})}</span><textarea class="cmi sbt" id="sx" rows="1" required placeholder="بم تفكر${f?" يا "+f:""}؟" oninput="sbGrow(this)">${esc(PRE)}</textarea>${ph?`<label class="sbp" title="إرفاق صور أو فيديو">${PHSVG}<span>صورة</span><input id="sf" type="file" accept="image/*,video/*" multiple hidden onchange="sfPick(this)"></label>`:""}</div>${ph?`<small class="mu">الصور والفيديو اختيارية: حتى 4 ملفات، والفيديو حتى 4 ميغابايت.</small><div class="pms" id="sfp"></div>`:""}<button class="btn g sbs"${u?"":" disabled"}>إرسال</button></form><div id="sr"></div><h2 class="h">تتبّع حالة مشاركتك</h2><div class="bar2"><input class="inp" id="tr" dir="ltr" placeholder="الرقم المرجعي SR-..."><button class="btn o" type="button" onclick="trk()">تتبّع</button></div><div id="trr"></div>`},
 contact(){return`<h1>تواصل معنا</h1><p>لنشر خبر أو مناسبة أو الإعلان معنا:</p>${soc(1)}<a class="btn o" href="#submit">نموذج المشاركة</a>`}
 };
 const post=async p=>{p.date=new Date().toISOString();p.ref=p.ref||"SR-"+Date.now().toString(36).toUpperCase();if(!API_URL)return{error:"لم يُضبط رابط الاستقبال بعد"};const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);try{return await(await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(p),signal:c.signal})).json()}catch(e){return{error:e.name==="AbortError"?"انتهت مهلة الاتصال، أعد المحاولة":"تعذر الاتصال، تحقق من الإنترنت وأعد المحاولة"}}finally{clearTimeout(t)}};
@@ -1005,8 +1007,9 @@ addEventListener("hashchange",()=>{nmSync()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)fbCt()});
 setInterval(fbCt,60000);setTimeout(()=>{fbTabs();fbCt()},400);
 /* الرئيسية: صندوق المشاركة */
+const PHSVG='<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="11" fill="#45bd62"/><circle cx="18" cy="17" r="4" fill="#fff"/><path d="M8 38l11-12 7 7 6-6 8 11z" fill="#fff"/></svg>';
 function fbCompose(){if(!USER||USER.adm)return"";const f=esc(String(USER.name||"").split(" ")[0]);
- return`<div class="cmp"><div class="cmr"><span class="av">${avH(USER)}</span><a class="cmi" href="#submit">ماذا تريد أن تشارك مع أهل صراوة يا ${f}؟</a></div><div class="cmq"><a href="#submit">${ic("news")} خبر</a><a href="#submit">${ic("cal")} مناسبة</a><a href="#submit">${ic("send")} مشاركة</a></div></div>`}
+ return`<div class="cmp"><div class="cmr sbc"><span class="av sbav">${avH(USER)}</span><a class="cmi sbt" href="#submit">بم تفكر يا ${f}؟</a>${MOK("mediaPosts")?`<a class="sbp" href="#submit" aria-label="إرفاق صورة">${PHSVG}<span>صورة</span></a>`:""}</div></div>`}
 {const o=view.home;view.home=function(){return fbCompose()+o.apply(this,arguments)}}
 /* صفحة الخدمات / القائمة */
 view.services=()=>{if(!USER)return"";
