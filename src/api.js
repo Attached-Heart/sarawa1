@@ -259,6 +259,15 @@ async function doPost(env, request) {
       p.name = mem.name; p.contact = mem.email || mem.uid;
     } else return J({ error: 'سجّل الدخول أولاً للتعليق' });
   }
+  /* المشاركات: بيانات العضو تُؤخذ من حسابه لا من النموذج، والعنوان يُحفظ أول سطر في النص */
+  if (!isC && !map[p.type] && p.type !== 'اشتراك') {
+    const pm = await memOf_(env, p.token);
+    if (!pm) return J({ error: 'سجّل الدخول أولاً لإرسال مشاركة' });
+    if (pm.status === 'محظور') return J({ error: 'حسابك محظور' });
+    const ttl = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), body = String(p.text || '').trim();
+    if (!ttl || !body) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
+    p.name = pm.name; p.contact = pm.email || pm.phone || pm.uid; p.text = ttl + '\n\n' + body;
+  }
   const need = isC ? [p.name, p.text] : p.type === 'اشتراك' ? [/@/.test(p.contact) && p.contact] : map[p.type] ? [1] : [p.name, p.contact, p.text];
   if (need.some(x => !String(x || '').trim())) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
   let mk = [];
