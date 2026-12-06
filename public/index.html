@@ -271,6 +271,13 @@ body.chp{background:color-mix(in srgb,var(--cm,var(--pri)) 7%,var(--bg))}body.ch
 .lg .lgl{font-size:13px;text-align:center;margin:12px 0 0}.lg .lgl span{cursor:pointer;text-decoration:underline;color:var(--pri)}
 .lg .lgn{font-size:12px;margin:14px 0 0;line-height:1.8}.lg #ur{margin-top:10px}.lg #ur:empty{display:none}.lg .lgh+.note{margin-top:0}
 .grc-badge,.grecaptcha-badge{visibility:hidden}
+
+/* ===== نموذج المشاركة بشكل صندوق النشر ===== */
+.sbf .sbw{margin:6px 0 10px;gap:10px}.sbf .sbw .av{width:42px;height:42px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--line)}
+.sbf .sbc{align-items:flex-end;gap:10px}.sbf .sbt{display:block;border:0;resize:none;min-height:46px;max-height:320px;padding:12px 18px;border-radius:24px!important;background:var(--bg);color:var(--ink);font:inherit;line-height:1.7;margin:0;overflow-y:auto}
+.sbf .sbt::placeholder{color:var(--mut)}.sbf .sbt:focus{outline:2px solid var(--pri)}
+.sbf .sbp{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:700 13px Cairo,sans-serif;color:var(--ink);flex:none}
+.sbf .sbs{width:100%;justify-content:center;min-height:46px;margin-top:12px;font-size:15px}.sbf .sbs:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -371,9 +378,10 @@ ${flag(CFG.comments)?'<div id="cmx"><div id="cl"></div><div id="cr" role="status
 ${adSlot("article")}${rel.length?`<h2 class="h">اقرأ أيضاً</h2>${grid(rel)}`:""}</article>`},
 search(){return`<h1>نتائج البحث</h1><div id="res" style="margin-top:12px"></div>`},
 saved(){const s=saved();return`<h1>المحفوظات</h1><div style="height:12px"></div>`+grid(DATA.filter(a=>s.includes(String(a.id))))},
-submit(){return`${(SFL=[],"")}<h1>أرسل مشاركتك</h1><p>خبر، مناسبة، صورة، إعلان، ترشيح شخصية، اقتراح، تصحيح أو بلاغ. سنراجعها قبل النشر.</p>
-<form onsubmit="sub(event)"><label>نوع المشاركة</label><select class="inp" id="st">${["خبر","مناسبة","صورة أو فيديو","إعلان","ترشيح شخصية","اقتراح موضوع","تصحيح معلومة","شكوى أو بلاغ"].map(x=>`<option${PRE.startsWith(x)?" selected":""}>${x}</option>`).join("")}</select>
-<label>الاسم</label><input class="inp" id="sn" required><label>رقم الهاتف أو البريد</label><input class="inp" id="sc" required><label>التفاصيل</label><textarea class="inp" id="sx" rows="6" required>${esc(PRE)}</textarea>${MOK("mediaPosts")?(USER&&!USER.adm?`<label>إرفاق صور أو فيديو (اختياري — حتى 4 ملفات، الفيديو حتى 4 ميغابايت)</label><input class="inp" id="sf" type="file" accept="image/*,video/*" multiple onchange="sfPick(this)"><div class="pms" id="sfp"></div>`:`<p class="mu">سجّل الدخول لتتمكن من إرفاق صور أو فيديو بمشاركتك.</p>`):""}<button class="btn g">إرسال</button></form><div id="sr"></div><h2 class="h">تتبّع حالة مشاركتك</h2><div class="bar2"><input class="inp" id="tr" dir="ltr" placeholder="الرقم المرجعي SR-..."><button class="btn o" type="button" onclick="trk()">تتبّع</button></div><div id="trr"></div>`},
+submit(){const u=USER&&!USER.adm?USER:null,f=esc(String(u?u.name:"").split(" ")[0]),ph=u&&MOK("mediaPosts");return`${(SFL=[],"")}<h1>أرسل مشاركتك</h1><p>خبر، مناسبة، صورة، إعلان، ترشيح شخصية، اقتراح، تصحيح أو بلاغ. سنراجعها قبل النشر.</p>
+<form class="sbf" onsubmit="sub(event)">${u?`<div class="cmr sbw"><span class="av">${avH(u)}</span><span><b>${esc(u.name)}</b><br><small class="mu">ستُرسل المشاركة باسمك وببيانات حسابك</small></span></div>`:`<p class="note">سجّل الدخول لإرسال مشاركتك. <button class="btn g" type="button" onclick="ul()">تسجيل الدخول</button></p>`}<label>نوع المشاركة</label><select class="inp" id="st">${["خبر","مناسبة","صورة أو فيديو","إعلان","ترشيح شخصية","اقتراح موضوع","تصحيح معلومة","شكوى أو بلاغ"].map(x=>`<option${PRE.startsWith(x)?" selected":""}>${x}</option>`).join("")}</select>
+<label>العنوان</label><input class="inp" id="sn" maxlength="120" required placeholder="اكتب عنواناً مختصراً للمشاركة">
+<label>التفاصيل</label><div class="cmr sbc"><textarea class="cmi sbt" id="sx" rows="1" required placeholder="بم تفكر${f?" يا "+f:""}؟" oninput="sbGrow(this)">${esc(PRE)}</textarea>${ph?`<label class="sbp" title="إرفاق صور أو فيديو"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="11" fill="#45bd62"/><circle cx="18" cy="17" r="4" fill="#fff"/><path d="M8 38l11-12 7 7 6-6 8 11z" fill="#fff"/></svg><span>صورة</span><input id="sf" type="file" accept="image/*,video/*" multiple hidden onchange="sfPick(this)"></label>`:""}</div>${ph?`<small class="mu">الصور والفيديو اختيارية: حتى 4 ملفات، والفيديو حتى 4 ميغابايت.</small><div class="pms" id="sfp"></div>`:""}<button class="btn g sbs"${u?"":" disabled"}>إرسال</button></form><div id="sr"></div><h2 class="h">تتبّع حالة مشاركتك</h2><div class="bar2"><input class="inp" id="tr" dir="ltr" placeholder="الرقم المرجعي SR-..."><button class="btn o" type="button" onclick="trk()">تتبّع</button></div><div id="trr"></div>`},
 contact(){return`<h1>تواصل معنا</h1><p>لنشر خبر أو مناسبة أو الإعلان معنا:</p>${soc(1)}<a class="btn o" href="#submit">نموذج المشاركة</a>`}
 };
 const post=async p=>{p.date=new Date().toISOString();p.ref=p.ref||"SR-"+Date.now().toString(36).toUpperCase();if(!API_URL)return{error:"لم يُضبط رابط الاستقبال بعد"};const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);try{return await(await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(p),signal:c.signal})).json()}catch(e){return{error:e.name==="AbortError"?"انتهت مهلة الاتصال، أعد المحاولة":"تعذر الاتصال، تحقق من الإنترنت وأعد المحاولة"}}finally{clearTimeout(t)}};
@@ -411,10 +419,10 @@ function bk(id){let s=saved();s=s.includes(id)?s.filter(x=>x!==id):[...s,id];ls(
 function tst(t,ms){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),ms||2200)}
 function cp(u){u=u||location.href;navigator.clipboard?navigator.clipboard.writeText(u).then(()=>tst("تم نسخ الرابط"),()=>tst("تعذر النسخ")):tst("المتصفح لا يدعم النسخ")}
 addEventListener("scroll",()=>{const b=$("#rp");if(b){const h=document.documentElement;b.style.transform="scaleX("+Math.min(1,scrollY/Math.max(1,h.scrollHeight-innerHeight))+")"}},{passive:true});
-async function sub(e){e.preventDefault();const f=e.target,r=$("#sr"),ref="SR-"+Date.now().toString(36).toUpperCase(),p={ref,type:$("#st").value,name:$("#sn").value,contact:$("#sc").value,text:$("#sx").value};
+async function sub(e){e.preventDefault();const f=e.target,r=$("#sr"),ref="SR-"+Date.now().toString(36).toUpperCase(),p={ref,type:$("#st").value,title:$("#sn").value.trim(),text:$("#sx").value,token:USER&&USER.token};
  if(!API_URL){if(WHATSAPP){open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(`${p.type} (${ref})\n${p.name} - ${p.contact}\n${p.text}`));stt(r,"ok","تم تجهيز رسالتك على واتساب.")}else stt(r,"er","لم يُضبط رابط الاستقبال بعد.");return}
  busy(f,1);stt(r,"",WAIT+" جارٍ إرسال مشاركتك");if(SFL.length){try{p.media=[];p.token=USER&&USER.token;for(let i=0;i<SFL.length;i++){stt(r,"",WAIT+` جارٍ رفع الملف ${i+1} من ${SFL.length}`);p.media.push((await mdUp(SFL[i].f,"post")).key)}}catch(x){busy(f,0);stt(r,"er",esc(x.message));return}}const j=await post(p);busy(f,0);
- if(j.ok){PRE="";f.reset();sfClr();stt(r,"ok",`وصلت مشاركتك بنجاح وهي الآن <b>قيد المراجعة</b>.<br>رقمك المرجعي: <b dir="ltr">${ref}</b> (احتفظ به لتتبع الحالة)`);$("#tr").value=ref}else stt(r,"er",esc(j.error||"تعذر الإرسال، أعد المحاولة"))}
+ if(j.ok){PRE="";f.reset();sbGrow($("#sx"));sfClr();stt(r,"ok",`وصلت مشاركتك بنجاح وهي الآن <b>قيد المراجعة</b>.<br>رقمك المرجعي: <b dir="ltr">${ref}</b> (احتفظ به لتتبع الحالة)`);$("#tr").value=ref}else stt(r,"er",esc(j.error||"تعذر الإرسال، أعد المحاولة"))}
 async function trk(){const v=$("#tr").value.trim(),r=$("#trr");if(!v)return;stt(r,"",WAIT);try{const j=await fetch(API_URL+"?type=status&ref="+encodeURIComponent(v)).then(x=>x.json()),M={"جديد":"قيد المراجعة","مقبول":"تم قبولها وسيجري نشرها","مرفوض":"لم يتم قبولها"};j.status==="غير موجود"?stt(r,"er","لا توجد مشاركة بهذا الرقم"):stt(r,"ok","حالة المشاركة: <b>"+esc(M[j.status]||j.status)+"</b>")}catch(x){stt(r,"er","تعذر الاتصال، أعد المحاولة")}}
  let KEEP=0;
 function clean(h){const d=new DOMParser().parseFromString("<body>"+h,"text/html").body,OK="P BR B STRONG I EM U H2 H3 UL OL LI A BLOCKQUOTE SPAN DIV FONT HR".split(" ");
@@ -859,6 +867,7 @@ function chPickOpen(){const i=$("#chf");if(i)i.click()}
 function chPick(i){const f=i.files&&i.files[0];i.value="";if(!f||!mdOk(f))return;chMedX();CMED={f,u:URL.createObjectURL(f)};chMedPaint()}
 function chMedX(){if(CMED){try{URL.revokeObjectURL(CMED.u)}catch(e){}CMED=null}chMedPaint()}
 function chMedPaint(){const b=$("#chm");if(!b)return;if(!CMED){b.hidden=true;b.innerHTML="";return}const v=/^video\//.test(CMED.f.type);b.hidden=false;b.innerHTML=(v?`<video src="${CMED.u}" muted playsinline></video>`:`<img src="${CMED.u}" alt="">`)+`<span>${v?"فيديو":"صورة"} جاهزة للإرسال</span><button class="ib" type="button" onclick="chMedX()" aria-label="إزالة">✕</button>`}
+function sbGrow(t){if(!t)return;t.style.height="auto";t.style.height=Math.min(t.scrollHeight,320)+"px"}
 function sfPick(i){const a=[...i.files];i.value="";for(const f of a){if(SFL.length>=4){tst("الحد الأقصى 4 ملفات");break}if(mdOk(f))SFL.push({f,u:URL.createObjectURL(f)})}sfPaint()}
 function sfDel(n){const x=SFL.splice(n,1)[0];if(x)try{URL.revokeObjectURL(x.u)}catch(e){}sfPaint()}
 function sfClr(){SFL.forEach(x=>{try{URL.revokeObjectURL(x.u)}catch(e){}});SFL=[];sfPaint()}
