@@ -147,7 +147,8 @@ async function pub_(env) {
     L = (await all(env, `SELECT * FROM "المقالات" WHERE status = 'منشور' ORDER BY _rowid`)).map(r => { const o = obj_(r); delete o.fb; return o; });
     await cput(env, k, L, 900);
   }
-  return L;
+  const V = await viewsMap_(env);
+  return L.map(o => (V[o.id] === undefined ? o : Object.assign({}, o, { views: V[o.id] })));
 }
 /* تواريخ المنشور فقط (خفيفة) — لحساب عدد المقالات الحيّة في استعلام ver الذي يتكرر كل دقيقة */
 async function pubDates_(env) {
@@ -239,16 +240,41 @@ async function share_(env, p) {
   return J(await rx_(env, id));
 }
 
+/* ============ عدّاد مشاهدات الموضوعات ============
+   كان العدّاد يُعرض فقط ولا يوجد أي كود يزيده. الآن: مشاهدة واحدة لكل عضو لكل موضوع كل 24 ساعة،
+   بزيادة ذرّية في عمود views، ولا تُحتسب المشاهدة بلا جلسة صالحة ولا من الروبوتات ولا لموضوع غير منشور. */
+const BOT_ = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|monitor/i;
+const viewsMap_ = async env => {
+  let V = await cget(env, 'vwall');
+  if (!V) { V = {}; (await all(env, `SELECT id, views FROM "المقالات" WHERE status = 'منشور'`)).forEach(r => { V[r.id] = Math.max(0, parseInt(r.views, 10) || 0); }); await cput(env, 'vwall', V, 60); }
+  return V;
+};
+async function view_(env, p) {
+  const id = parseInt(p.ref, 10);
+  if (!(id > 0)) return J({ error: 'bad request' });
+  if (BOT_.test(String(p.__ua || ''))) return J({ ok: 0 });
+  const ac = await actor_(env, p.token);
+  if (!ac || ac.status === 'محظور') return J({ ok: 0 });
+  const first = await claim_(env, 'vw' + id + '_' + await uh_(ac.uid), 86400);
+  let r = null;
+  if (first) r = await one(env, `UPDATE "المقالات" SET views = COALESCE(CAST(views AS INTEGER), 0) + 1 WHERE id = ? AND status = 'منشور' RETURNING views`, id);
+  if (!r) r = await one(env, `SELECT views FROM "المقالات" WHERE id = ? AND status = 'منشور'`, id);
+  if (!r) return J({ ok: 0 });
+  return J({ ok: 1, views: Math.max(0, parseInt(r.views, 10) || 0), counted: first && 1 || 0 });
+}
+
 /* ============ POST (doPost) ============ */
 const SUBMIT_TABLE = { 'تصويت': 'الاستطلاع', 'اشتراك': 'الاشتراكات', 'تعليق': 'التعليقات', 'نقرة إعلان': 'الأحداث' };
 async function doPost(env, request) {
   let p; try { p = JSON.parse(await request.text()); } catch (e) { return J({ error: 'bad request' }, 400 ); }
   if (!p || typeof p !== 'object') return J({ error: 'bad request' }, 400);
+  p.__ua = String(request.headers.get('user-agent') || '').slice(0, 200);
   p.__origin = new URL(request.url).origin; /* يُحدَّد من الطلب نفسه ويُلغي أي قيمة من العميل */
   if (p.action === 'fbCron') return fbCron_(env, p); /* مفتاح CRON_KEY فقط، بلا جلسة */
   if (p.action) return Object.hasOwn(MEMA_, p.action) ? MEMA_[p.action](env, p) : admin_(env, p);
   if (p.type === 'تفاعل') return react_(env, p);
   if (p.type === 'عد_مشاركة') return share_(env, p);
+  if (p.type === 'مشاهدة') return view_(env, p);
   const map = SUBMIT_TABLE;
   const s = (x, n) => String(x || '').slice(0, n);
   const isC = p.type === 'تعليق', A = isC ? ((await cfg_(env)).auth || {}) : {};
@@ -537,7 +563,7 @@ async function articlesH_(env, p, me) {
       a.updated = new Date().toISOString();
       if (a.date && String(a.date).length > 10) { const dd = new Date(a.date); if (!isNaN(dd)) a.date = dd.toISOString(); }
       if (me.role === 'editor') { a.status = 'مسودة'; a.breaking = ''; a.pick = ''; }
-      const cols = KEYS.filter(k => k !== 'id' && k in a);
+      const cols = KEYS.filter(k => k !== 'id' && k !== 'views' && k in a);   /* views يُدار بالعدّ فقط، فلا يُكتب من نموذج التحرير */
       const setList = cols.map(k => `"${k}" = excluded."${k}"`).join(', ');
       const onConf = setList ? ` ON CONFLICT(id) DO UPDATE SET ${setList}${me.role === 'editor' ? ` WHERE "المقالات".status IS NOT 'منشور'` : ''}` : ' ON CONFLICT(id) DO NOTHING';
       const names = ['id'].concat(cols), vals = cols.map(k => artVal_(a[k]));
@@ -739,7 +765,7 @@ async function vGoogle_(cred, cid) {
   if (r.status !== 200) throw new VErr('تعذر التحقق من حساب جوجل');
   let j; try { j = await r.json(); } catch (e) { throw new VErr('تعذر التحقق من حساب جوجل'); }
   if (j.aud !== cid || !/^(https:\/\/)?accounts\.google\.com$/.test(j.iss) || +j.exp * 1000 < Date.now()) throw new VErr('رمز الدخول غير صالح');
-  return { id: j.sub, name: j.name || String(j.email || '').split('@')[0], email: j.email || '', avatar: j.picture || '' };
+  return { id: j.sub, name: j.name || String(j.email || '').split('@')[0], email: j.email || '', avatar: j.picture || '', ev: j.email_verified === true || j.email_verified === 'true' };
 }
 async function vFb_(tok, aid) {
   const g = async p => { try { return await (await fetch('https://graph.facebook.com/' + GV_ + '/' + p + (p.indexOf('?') < 0 ? '?' : '&') + 'access_token=' + encodeURIComponent(String(tok || '')))).json(); } catch (e) { return {}; } };
@@ -761,20 +787,23 @@ async function vFire_(idToken, key, name, needVerify, A) {
   /* الإدارة تتحكم في كل طريقة: الهاتف يلزم تفعيله، والبريد قد يكون موقوفًا */
   if (ph ? (A || {}).phone !== 'نعم' : (A || {}).noEmail === 'نعم') throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل');
   if (needVerify && !ph && !x.emailVerified) throw new VErr('unverified'); /* الإدارة تشترط تأكيد البريد */
-  return { id: x.localId, name: x.displayName || String(name || '').trim().slice(0, 60) || (ph ? 'عضو ' + ph.slice(-4) : em.split('@')[0]), email: em, phone: ph, avatar: x.photoUrl || '' };
+  return { id: x.localId, name: x.displayName || String(name || '').trim().slice(0, 60) || (ph ? 'عضو ' + ph.slice(-4) : em.split('@')[0]), email: em, phone: ph, avatar: x.photoUrl || '', ev: !!x.emailVerified };
 }
 async function memLogin_(env, p) {
   const g = p.action === 'authGoogle', fe = p.action === 'authFire', A = (await cfg_(env)).auth || {};
   let u;
   try { if (!(g ? A.google : fe ? A.fire : A.fb)) throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل'); u = g ? await vGoogle_(p.cred, A.google) : fe ? await vFire_(p.idToken, A.fire, p.name, A.verify === 'نعم', A) : await vFb_(p.token, A.fb); }
   catch (e) { return J({ error: e instanceof VErr ? e.message : (g ? 'تعذر التحقق من حساب جوجل' : fe ? 'تعذر التحقق من الحساب' : 'تعذر التحقق من حساب فيسبوك') }); }
-  const uid = (g ? 'g_' : fe ? 'e_' : 'f_') + u.id, fx = v => String(v || '').slice(0, 150), av = /^https:\/\//.test(u.avatar) ? u.avatar.slice(0, 500) : '', now = new Date().toISOString();
+  let uid = (g ? 'g_' : fe ? 'e_' : 'f_') + u.id; const fx = v => String(v || '').slice(0, 150), av = /^https:\/\//.test(u.avatar) ? u.avatar.slice(0, 500) : '', now = new Date().toISOString();
   /* إدراج أو تحديث بعبارة واحدة؛ المحظور لا يُحدَّث فيرجع changes = 0 */
   await ensureMemCols_(env);
+  /* بريد أو هاتف رُبط لاحقًا بحساب قائم: يدخل إلى نفس الحساب بدل إنشاء حساب جديد */
+  if (fe) { await ensureIdent_(env); const mp = await one(env, 'SELECT member FROM "الهويات" WHERE ext = ?', uid); if (mp && mp.member) uid = mp.member; }
   const restored = await restoreOnLogin_(env, uid);
   const fl = FB_LINK_ON_ && u.link ? cleanLink_(u.link, FB_HOSTS_) : '';
   const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, phone, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET phone = CASE WHEN COALESCE(excluded.phone, '') <> '' THEN excluded.phone ELSE "الأعضاء".phone END, avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور' AND "الأعضاء".status IS NOT 'محذوف'`, uid, g ? 'google' : fe ? (u.phone ? 'phone' : 'email') : 'facebook', fx(u.name) || 'عضو', fx(u.email), fx(u.phone), av, av, fl || '', now, now);
   if (!(r.meta && r.meta.changes)) { const dm = await mem_(env, uid); return J({ error: dm && dm.status === 'محذوف' ? 'هذا الحساب محذوف' : 'هذا الحساب محظور' }); }
+  if (u.ev && u.email) { try { await run(env, `UPDATE "الأعضاء" SET emv = '1' WHERE uid = ? AND lower(COALESCE(email, '')) = ?`, uid, String(u.email).toLowerCase()); } catch (e) {} }
   return J(Object.assign({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) }, restored ? { restored: 1 } : {}));
 }
 /* مشاركاتي: يعرضها العضو ويعدّلها. غير المنشورة (جديد/مرفوض) تُعدَّل مباشرة، وبعد القبول يُحفظ التعديل معلّقًا حتى توافق الإدارة */
@@ -833,8 +862,17 @@ let memCols_ = false;
 async function ensureMemCols_(env) {
   if (memCols_) return;
   const cols = (await all(env, 'PRAGMA table_info("الأعضاء")')).map(r => r.name);
-  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'delat']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
+  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'emv', 'delat']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
   memCols_ = true;
+}
+/* الهويات المربوطة: بريد أو هاتف أُضيف (بعد التأكيد) لحساب قائم، فيدخل به العضو إلى نفس الحساب.
+   ext = معرّف دخول فايرباس (e_<localId>) ، member = uid الحساب الأصلي ، kind = email | phone */
+let identOk_ = false;
+async function ensureIdent_(env) {
+  if (identOk_) return;
+  await run(env, 'CREATE TABLE IF NOT EXISTS "الهويات" (ext TEXT PRIMARY KEY, member TEXT NOT NULL, kind TEXT, date TEXT)');
+  try { await run(env, 'CREATE INDEX IF NOT EXISTS idx_ident_member ON "الهويات"(member)'); } catch (e) {}
+  identOk_ = true;
 }
 /* من يرى كل حقل: me = صاحب الملف فقط، friends = أصدقاؤه، all = كل أعضاء المجلة */
 const PRIV_DEF_ = { bio: 'all', email: 'me', birth: 'me', age: 'friends', fb: 'friends', gl: 'friends', last: 'friends' };
@@ -902,16 +940,70 @@ async function setAvatar_(env, p) {
   return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid)) });
 }
 
+/* ============ إضافة بريد أو هاتف إلى حساب قائم (بعد التأكيد عند فايرباس) ============ */
+/* العضو يؤكّد بريده (رابط يصله) أو هاتفه (رمز SMS) عند فايرباس من المتصفح، ثم يرسل idToken هنا.
+   الخادم يتحقق من الرمز بنفسه عند جوجل ولا يقبل بريدًا غير مؤكَّد، ثم يربط الهوية بالحساب. */
+async function fireUser_(env, idToken) {
+  const A = (await cfg_(env)).auth || {};
+  if (!A.fire) throw new VErr('الدخول بالبريد أو الهاتف غير مفعّل');
+  const bad = () => new VErr('تعذر التحقق من الحساب');
+  let r; try { r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(String(A.fire)), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: String(idToken || '') }) }); } catch (e) { throw bad(); }
+  if (r.status !== 200) throw bad();
+  let j; try { j = await r.json(); } catch (e) { throw bad(); }
+  const x = j && j.users && j.users[0];
+  if (!x || !x.localId || x.disabled) throw new VErr('رمز التأكيد غير صالح، أعد المحاولة');
+  return { x, A };
+}
+async function linkEmail_(env, p) {
+  const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
+  if (m.status === 'محظور') return J({ error: 'حسابك محظور' });
+  let f; try { f = await fireUser_(env, p.idToken); } catch (e) { return J({ error: e instanceof VErr ? e.message : 'تعذر التحقق من الحساب' }); }
+  const { x, A } = f, em = String(x.email || '').trim().toLowerCase();
+  if (A.noEmail === 'نعم') return J({ error: 'إضافة البريد غير مفعّلة' });
+  if (!em || !x.emailVerified) return J({ error: 'لم يُؤكَّد البريد بعد. افتح رابط التأكيد الذي وصلك ثم أعد المحاولة' });
+  if (!await claim_(env, 'le_' + m.uid, 3)) return J({ error: 'انتظر ثواني ثم أعد المحاولة' });
+  await ensureMemCols_(env); await ensureIdent_(env);
+  const ext = 'e_' + x.localId;
+  const own = await one(env, 'SELECT member FROM "الهويات" WHERE ext = ?', ext);
+  if (own && own.member !== m.uid) return J({ error: 'هذا البريد مرتبط بحساب آخر' });
+  const dup = await one(env, `SELECT uid FROM "الأعضاء" WHERE uid <> ? AND status IS NOT 'محذوف' AND (lower(COALESCE(email, '')) = ? OR uid = ?)`, String(m.uid), em, ext);
+  if (dup) return J({ error: 'هذا البريد مرتبط بحساب آخر' });
+  await run(env, 'UPDATE "الأعضاء" SET email = ?, emv = ? WHERE uid = ?', em, '1', String(m.uid));
+  if (ext !== m.uid) await run(env, 'INSERT INTO "الهويات"(ext, member, kind, date) VALUES(?, ?, ?, ?) ON CONFLICT(ext) DO UPDATE SET kind = excluded.kind', ext, String(m.uid), 'email', new Date().toISOString());
+  return J({ ok: 1, email: em });
+}
+async function linkPhone_(env, p) {
+  const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
+  if (m.status === 'محظور') return J({ error: 'حسابك محظور' });
+  let f; try { f = await fireUser_(env, p.idToken); } catch (e) { return J({ error: e instanceof VErr ? e.message : 'تعذر التحقق من الحساب' }); }
+  const { x, A } = f, ph = String(x.phoneNumber || '');
+  if (A.phone !== 'نعم') return J({ error: 'إضافة رقم الهاتف غير مفعّلة' });
+  if (!/^\+\d{8,15}$/.test(ph)) return J({ error: 'لم يتم تأكيد رقم الهاتف' });
+  if (!await claim_(env, 'lp_' + m.uid, 3)) return J({ error: 'انتظر ثواني ثم أعد المحاولة' });
+  await ensureMemCols_(env); await ensureIdent_(env);
+  const ext = 'e_' + x.localId;
+  const own = await one(env, 'SELECT member FROM "الهويات" WHERE ext = ?', ext);
+  if (own && own.member !== m.uid) return J({ error: 'هذا الرقم مرتبط بحساب آخر' });
+  const dup = await one(env, `SELECT uid FROM "الأعضاء" WHERE uid <> ? AND status IS NOT 'محذوف' AND (phone = ? OR uid = ?)`, String(m.uid), ph, ext);
+  if (dup) return J({ error: 'هذا الرقم مرتبط بحساب آخر' });
+  await run(env, 'UPDATE "الأعضاء" SET phone = ? WHERE uid = ?', ph, String(m.uid));
+  if (ext !== m.uid) await run(env, 'INSERT INTO "الهويات"(ext, member, kind, date) VALUES(?, ?, ?, ?) ON CONFLICT(ext) DO UPDATE SET kind = excluded.kind', ext, String(m.uid), 'phone', new Date().toISOString());
+  return J({ ok: 1, phone: ph });
+}
+
 /* ============ الملف الشخصي والحذف (Code-5 12-profile) ============ */
 async function profile_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   await ensureCodes_(env); await ensureMemCols_(env);
+  await ensureIdent_(env);
   const h = await uh_(m.uid), x = await one(env, 'SELECT * FROM "الأعضاء" WHERE uid = ?', String(m.uid)), T = {}, k = {};
+  const idn = await all(env, 'SELECT kind FROM "الهويات" WHERE member = ?', String(m.uid));
   (await all(env, 'SELECT id, title FROM "المقالات"')).forEach(r => { T[r.id] = r.title; });
   const cs = await all(env, 'SELECT * FROM "التعليقات" WHERE uid = ? ORDER BY _rowid', h), rs = await all(env, 'SELECT * FROM "التفاعلات" WHERE device = ? ORDER BY _rowid', h);
   rs.forEach(r => { k[r.reaction] = (k[r.reaction] || 0) + 1; });
   return J({ p: { code: S_(x.code), name: m.name, email: m.email, avatar: m.avatar, provider: S_(x.provider), created: S_(x.created), last: S_(x.last),
     bio: S_(x.bio), birth: S_(x.birth), age: ageOf_(x.birth), priv: privOf_(x.priv), hasAv: !!S_(x.avc),
+    phone: S_(x.phone), emv: !!m.email && S_(x.emv) === '1', hasPw: (S_(x.provider) === 'email' && !!m.email) || idn.some(r => r.kind === 'email'),
     ...(STAFF_.indexOf(m.role) >= 0 ? { cn: cs.length, ok: cs.filter(r => r.status === 'معتمد').length, rn: rs.length, kinds: k } : {}),
     comments: cs.slice(-20).reverse().map(r => ({ ref: S_(r.ref), title: T[r.ref] || '', date: S_(r.date), text: S_(r.text).slice(0, 300), st: S_(r.status) })) } });
 }
@@ -937,7 +1029,7 @@ async function refreshNames_(env, uid) {
    تبقى المشاركات والتعليقات والتفاعلات ورسائل الأعضاء (بلا اسم)، وتُحذف إعدادات المحادثات والأصدقاء من جهته هو */
 async function purge_(env, uid) {
   const x = await one(env, 'SELECT * FROM "الأعضاء" WHERE uid = ?', String(uid)); if (!x || x.status !== 'محذوف') return;
-  await ensureMemCols_(env); await ensurePostCol_(env); await ensureCs_(env);
+  await ensureMemCols_(env); await ensurePostCol_(env); await ensureCs_(env); await ensureIdent_(env);
   const h = await uh_(uid), D = (sql, ...b) => env.DB.prepare(sql).bind(...b);
   const ids = [String(x.email || '').toLowerCase(), String(x.phone || '').toLowerCase(), String(uid).toLowerCase()].filter(Boolean);
   const st = [
@@ -949,7 +1041,8 @@ async function purge_(env, uid) {
     D('DELETE FROM "تفعيل المراسلة" WHERE member = ?', h),
     D('DELETE FROM "حظر المراسلة" WHERE "by" = ?', h),
     D('DELETE FROM "إعدادات المحادثات" WHERE me = ?', h),
-    D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '' WHERE uid = ?`, String(uid))
+    D('DELETE FROM "الهويات" WHERE member = ?', String(uid)),
+    D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', emv = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '' WHERE uid = ?`, String(uid))
   ];
   await env.DB.batch(st); /* ذرّي */
   const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
@@ -1406,7 +1499,7 @@ async function reportArt_(env, p) {
 
 /* ---- توزيع إجراءات الأعضاء العامة (MEMA_) ---- */
 const MEMA_ = {
-  watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_,
+  watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_, linkEmail: linkEmail_, linkPhone: linkPhone_,
   authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_, mySub: mySub_, editSub: editSub_,
   me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m) }) : J({ error: 'expired' }); }
 };
