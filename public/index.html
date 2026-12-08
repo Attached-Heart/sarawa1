@@ -233,7 +233,7 @@ body.chp{background:color-mix(in srgb,var(--cm,var(--pri)) 7%,var(--bg))}body.ch
 #fr .pfc .btn{margin:0}#fr .pfc .btn:first-of-type{margin-inline-start:auto}
 /* ===== الملف الشخصي v5: تبويبات، تعديل، خصوصية ===== */
 .pfh .cvi{margin-top:-48px}
-.pfav{position:relative;flex:none;line-height:0}.pfav .av.big{width:96px;height:96px;font-size:calc(38px*var(--fz))}
+.pfav{position:relative;flex:none;line-height:0}.cov .av img,.pfav .av img{cursor:zoom-in}.mdav .mdl-i{border-radius:12px}.pfav .av.big{width:96px;height:96px;font-size:calc(38px*var(--fz))}
 .pfcam{position:absolute;bottom:2px;inset-inline-end:2px;width:32px;height:32px;border-radius:50%;border:2px solid var(--card);background:var(--pri);color:#fff;font-size:calc(15px*var(--fz));line-height:1;cursor:pointer;padding:0;display:grid;place-items:center}
 .pfbio{padding:2px 16px 4px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .pft{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}.pft::-webkit-scrollbar{display:none}
@@ -325,6 +325,10 @@ a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;te
 .pph{display:flex;align-items:center;gap:10px}.pph .av{overflow:hidden}.pph b a{color:var(--head);text-decoration:none}.pph small{display:block;color:var(--mut)}
 .ppc h3{margin:10px 0 4px;font-size:1.15em;color:var(--head)}.ppt{white-space:normal;line-height:1.9}
 .ppa{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 14px;border-radius:999px;background:var(--pri);color:#fff;text-decoration:none;font-weight:700}
+.ppl{display:block;color:inherit;text-decoration:none;cursor:pointer;transition:border-color .15s,box-shadow .15s}.ppl:hover,.ppl:focus-visible{border-color:var(--pri);box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.ppb{display:flex;gap:12px;align-items:flex-start}.ppb .ppt{margin:4px 0;flex:1;min-width:0}.ppth{width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none}
+.ppm{display:inline-block;margin-top:6px;color:var(--pri);font-weight:700;font-size:.92em}
+.ppfull h1{margin:12px 0 6px}.ppo{background:var(--line);color:var(--head)}
 .pptag{margin-inline-start:auto;font-size:.8em;padding:2px 10px;border-radius:999px;background:var(--line);color:var(--head)}
 </style>
 </head>
@@ -487,7 +491,7 @@ function gate(){document.body.classList.remove("home");const A=AU(),key=[A.googl
 function route(){
  document.body.classList.toggle("gate",!USER);{const c=/^#(chat-|messages$)/.test(location.hash);document.body.classList.toggle("chp",c);if(!c)document.body.style.removeProperty("--cm")}
  const h=location.hash.slice(1)||"home";let k=h,v;
- if(/^s-\d+$/.test(h)){k="section";v=+h.slice(2)}else if(h.startsWith("a-")){k="article";v=h.slice(2)}else if(h.startsWith("n-")){k="anotice";v=h.slice(2)}
+ if(/^s-\d+$/.test(h)){k="section";v=+h.slice(2)}else if(h.startsWith("a-")){k="article";v=h.slice(2)}else if(h.startsWith("n-")){k="anotice";v=h.slice(2)}else if(h.startsWith("post-")){k="post";v=h.slice(5)}
  if(!USER){gate();return}if(h.startsWith("u-")){app.innerHTML='<div id="pu"></div>';puLoad(h.slice(2))}else if(h==="friends"){app.innerHTML='<div id="fr"></div>';frLoad()}else if(h==="chats"||h.startsWith("chat-")){if(!$("#ch")||$("#ch").dataset.h!==h){app.innerHTML='<div id="ch"></div>';$("#ch").dataset.h=h;chLoad(h)}}else if(h==="messages"){if(!$("#mg"))app.innerHTML='<div id="mg"></div>';mgLoad()}else if(h==="profile"){app.innerHTML='<div id="pfe"></div><div id="pf"></div>';pfExtra();pfLoad()}else if(PAGES[h]){setTimeout(ntLoad);app.innerHTML=`<h1>${esc(PAGES[h][0])}</h1><div class="rich">${rich(PAGES[h][1])}</div>`}else app.innerHTML=(view[k]||view.home)(v);
  const isH=!h.startsWith("u-")&&h!=="friends"&&!h.startsWith("chat")&&h!=="messages"&&h!=="profile"&&!PAGES[h]&&(k==="home"||!view[k]);document.body.classList.toggle("home",isH);
  if(k==="search"){document.body.classList.add("so");const q=$("#hq");if(q&&q.value!==Q)q.value=Q;ds(Q);if(!Q&&q&&!KEEP)q.focus()}else if(document.activeElement!==$("#hq"))document.body.classList.remove("so");
@@ -529,6 +533,7 @@ function crumbs(h){const H=["الرئيسية","#home"],T={notifications:"الإ
  else if(h.startsWith("a-")){const a=DATA.find(x=>String(x.id)===h.slice(2));
   if(a){const i=SEC.findIndex(x=>norm(x)===norm(a.section));c=[H].concat(i>=0?[[SEC[i],"#s-"+i]]:[],[[a.title]])}else c=[H,["خبر"]]}
  else if(h.startsWith("n-"))c=[H,["الإشعارات","#notifications"],["إشعار"]];
+ else if(h.startsWith("post-")){const p=ppF(h.slice(5));c=[H,["مشاركات الأعضاء","#posts"],[p&&p.title?p.title:"مشاركة"]]}
  else if(PAGES[h])c=[H,[PAGES[h][0]]];
  else if(T[h])c=[H,[T[h]]];
  else c=[["الرئيسية"]];
@@ -926,12 +931,15 @@ const mdOk=f=>{if(!/^(image|video)\//.test(f.type)){tst("نوع الملف غي�
 function mdH(m){const L=(m.md||[]).filter(k=>/^[0-9a-f-]{36}\.(jpg|mp4|webm)$/.test(k));return L.length?`<div class="mdw">${L.map(k=>/\.jpg$/.test(k)?`<img src="/media/${k}" loading="lazy" alt="صورة" onclick="mdView(this.src)">`:`<video src="/media/${k}" controls preload="metadata" playsinline></video>`).join("")}</div>`:""}
 let MDLO=null,MDT=0,MDS=0;
 const MDSEL=".mdl-i,.mdw img,.art figure img,.rich img";
-function mdView(s){if(MDLO||Date.now()-MDS<900)return;const d=document.createElement("div");d.className="mdl";d.innerHTML=`<img class="mdl-i" src="${esc(s)}" alt="" draggable="false"><button class="mdx" aria-label="إغلاق">✕</button><button class="mds" aria-label="حفظ الصورة">⬇ حفظ</button>`;
- d.onclick=mdClose;d.querySelector(".mdx").onclick=e=>{e.stopPropagation();mdClose()};d.querySelector(".mds").onclick=e=>{e.stopPropagation();mdSave(s)};
+function mdView(s,nx){if(MDLO||Date.now()-MDS<900)return;const d=document.createElement("div");d.className="mdl"+(nx?" mdav":"");d.innerHTML=`<img class="mdl-i" src="${esc(s)}" alt="" draggable="false">${nx?"":'<button class="mdx" aria-label="إغلاق">✕</button>'}<button class="mds" aria-label="حفظ الصورة">⬇ حفظ</button>`;
+ d.onclick=mdClose;{const x=d.querySelector(".mdx");if(x)x.onclick=e=>{e.stopPropagation();mdClose()}};d.querySelector(".mds").onclick=e=>{e.stopPropagation();mdSave(s)};
  MDLO=d;document.body.appendChild(d);try{history.pushState({mdl:1},"",location.href)}catch(e){}}
 /* زر الرجوع في الهاتف يغلق الصورة: فتحها تضيف خطوة في السجل */
 function mdClose(){if(!MDLO)return;mdMenuX();if(history.state&&history.state.mdl)history.back();else{MDLO.remove();MDLO=null}}
 addEventListener("popstate",()=>{if(MDLO){MDLO.remove();MDLO=null}mdMenuX()});
+/* صورة العضو في الملف الشخصي (ملفي أو ملف عضو آخر): الضغط يفتحها كاملة بدون علامة ✕، وزر الرجوع في الهاتف أو الضغط على الصورة يقفلها */
+const avBig=s=>String(s).replace(/=s\d+(-c)?$/,"=s800").replace(/\/s\d+-c\//,"/s800/");
+document.addEventListener("click",e=>{const i=e.target.closest(".cov .av img,.pfav .av img");if(!i||!$("#app").contains(i))return;e.preventDefault();e.stopPropagation();mdView(avBig(i.currentSrc||i.src),1)});
 addEventListener("keydown",e=>{if(e.key==="Escape")mdClose()});
 async function mdSave(s){try{const r=await fetch(s);if(!r.ok)throw 0;const b=await r.blob(),t=b.type||"image/jpeg",n="sarawa-"+Date.now()+"."+(t.split("/")[1]||"jpg").replace("jpeg","jpg").replace(/[^a-z0-9]/g,""),f=new File([b],n,{type:t});
  if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
@@ -981,7 +989,7 @@ let PSC=null,PSD=0,PSK=0,PSM=[],PSN=[];
 /* كل شاشة (المعاينة ثم التعديل) تُعدّ خطوة في سجل المتصفح، فزر الرجوع يغلق الشاشة الحالية ويعود للخطوة السابقة */
 function psPush(l){PSD=l;history.pushState({ps:l},"")}
 function psShow(l){PSK=1;try{l===2?psEditV():psPrevV()}finally{PSK=0}}
-addEventListener("popstate",e=>{const l=(e.state&&e.state.ps)||0;PSD=l;if(!l||!PSC){PSD=0;PSK=1;shx();PSK=0;return}psShow(l)});
+addEventListener("popstate",e=>{const l=(e.state&&e.state.ps)||0;if(!l&&e.state&&(e.state.ovl||e.state.mdl)){PSD=0;return}PSD=l;if(!l||!PSC){PSD=0;PSK=1;shx();PSK=0;return}psShow(l)});
 {const o=shx;shx=function(){o();if(PSD&&!PSK){const n=PSD;PSD=0;history.go(-n)}}}
 const psHead=t=>`<div class="shh"><b>${t}</b><button class="ib" onclick="shx()" aria-label="إغلاق">✕</button></div>`,psP=b=>String(b||"").split(/\n+/).filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join("");
 const psTh=(k,big)=>/\.jpg$/.test(k)?`<a href="/media/${k}" target="_blank" rel="noopener"><img src="/media/${k}" alt="" style="max-width:100%;max-height:200px;border-radius:12px;margin:4px 0"></a>`:`<video src="/media/${k}" controls preload="metadata" playsinline style="max-width:100%;border-radius:12px;margin:4px 0"></video>`;
@@ -1189,12 +1197,22 @@ function fbCompose(){if(!USER||USER.adm)return"";const f=esc(String(USER.name||"
 /* ===== تبويب «مشاركات الأعضاء» ===== */
 const mbH=a=>{const m=a.member;if(!m||typeof m!=="object"||!m.n)return"";return`<div class="mbg" role="note"><span class="mbi">${ic("user")}</span><small>مشاركة من العضو</small><span class="av">${avH({av:m.av,name:m.n})}</span>${m.c?`<a href="#u-${esc(m.c)}">${esc(m.n)}</a>`:`<b>${esc(m.n)}</b>`}</div>`};
 let PUBP=null,PUBT=0;
-const ppH=L=>L.length?L.map(p=>{const a=p.art&&DATA.find(x=>String(x.id)===String(p.art)),nm=p.c?`<a href="#u-${esc(p.c)}">${esc(p.name)}</a>`:esc(p.name),tx=String(p.text||"");
- return`<div class="ppc"><div class="pph"><span class="av">${avH(p)}</span><div><b>${nm}</b><small>${tm(p.date)}</small></div>${a?'<span class="pptag">نُشرت كمقال</span>':""}</div>${p.title?`<h3>${esc(p.title)}</h3>`:""}${a?`<p class="ppt">${esc(tx.slice(0,220))}${tx.length>220?"…":""}</p><a class="ppa" href="#a-${esc(a.id)}">اقرأها كمقال ‹</a>`:`<div class="ppt">${esc(tx).replace(/\n/g,"<br>")}</div>${mdH(p)}`}</div>`}).join(""):'<p class="mu">لا توجد مشاركات منشورة بعد. <a href="#submit">كن أول من يشارك</a></p>';
-view.posts=()=>{setTimeout(ppLoad);return`<h1>مشاركات الأعضاء</h1><p class="mu">ما شاركه أعضاء المجلة ووافقت عليه الإدارة.</p>${USER&&!USER.adm?'<p><a class="ppa" href="#submit">'+ic("send")+' أرسل مشاركتك</a></p>':""}<div id="ppl">${PUBP?ppH(PUBP):WAIT}</div>`};
+const ppK=p=>encodeURIComponent(String(p.ref||p.date));
+const ppF=r=>(PUBP||[]).find(p=>ppK(p)===r||String(p.ref)===r);
+const ppTx=p=>String(p.text||"");
+/* القائمة: كارت مختصر قابل للضغط يفتح المشاركة كاملة */
+const ppH=L=>L.length?L.map(p=>{const a=p.art&&DATA.find(x=>String(x.id)===String(p.art)),tx=ppTx(p),th=(p.md||[]).find(k=>/\.jpg$/.test(k));
+ return`<a class="ppc ppl" href="#post-${ppK(p)}"><div class="pph"><span class="av">${avH(p)}</span><div><b>${esc(p.name)}</b><small>${tm(p.date)}</small></div>${a?'<span class="pptag">نُشرت كمقال</span>':""}</div>${p.title?`<h3>${esc(p.title)}</h3>`:""}<div class="ppb">${th?`<img class="ppth" src="/media/${th}" alt="" loading="lazy">`:""}<p class="ppt">${esc(tx.slice(0,180))}${tx.length>180?"…":""}</p></div><span class="ppm">اقرأ المشاركة كاملة ‹</span></a>`}).join(""):'<p class="mu">لا توجد مشاركات منشورة بعد. <a href="#submit">كن أول من يشارك</a></p>';
+/* صفحة المشاركة الكاملة */
+const ppFull=r=>{const p=ppF(r);if(!p)return PUBP?'<p class="mu">المشاركة غير موجودة أو لم تعد منشورة.</p><p><a class="ppa" href="#posts">‹ كل المشاركات</a></p>':WAIT;
+ const a=p.art&&DATA.find(x=>String(x.id)===String(p.art)),nm=p.c?`<a href="#u-${esc(p.c)}">${esc(p.name)}</a>`:esc(p.name);
+ return`<article class="art ppfull"><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='posts'">رجوع</button></div><div class="mbg" role="note"><span class="mbi">${ic("user")}</span><small>مشاركة من العضو</small><span class="av">${avH(p)}</span>${nm}</div><div class="meta"><span>${tm(p.date)}</span></div>${p.title?`<h1>${esc(p.title)}</h1>`:""}<div class="rich">${ppTx(p).split(/\n+/).filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join("")}</div>${mdH(p)}${a?`<p><a class="ppa" href="#a-${esc(a.id)}">نُشرت كمقال في المجلة — اقرأ المقال ‹</a></p>`:""}<p><a class="ppa ppo" href="#posts">‹ كل مشاركات الأعضاء</a></p></article>`};
+view.posts=()=>{setTimeout(ppLoad);return`<h1>مشاركات الأعضاء</h1><p class="mu">ما شاركه أعضاء المجلة ووافقت عليه الإدارة. اضغط على أي مشاركة لقراءتها كاملة.</p>${USER&&!USER.adm?'<p><a class="ppa" href="#submit">'+ic("send")+' أرسل مشاركتك</a></p>':""}<div id="ppl">${PUBP?ppH(PUBP):WAIT}</div>`};
+view.post=r=>{setTimeout(ppLoad);return`<div id="ppv">${ppFull(r)}</div>`};
 async function ppLoad(){const n=Date.now();if(PUBP&&n-PUBT<60000)return;PUBT=n;
- try{const j=await(await fetch(API_URL+"?type=posts"+TQ())).json();if(!Array.isArray(j))throw 0;PUBP=j;const b=$("#ppl");if(b&&location.hash==="#posts")b.innerHTML=ppH(j)}
- catch(e){PUBT=0;const b=$("#ppl");if(b&&!PUBP)b.innerHTML='<p class="mu">تعذر تحميل المشاركات. <button class="ib" onclick="ppLoad()">إعادة المحاولة</button></p>'}}
+ try{const j=await(await fetch(API_URL+"?type=posts"+TQ())).json();if(!Array.isArray(j))throw 0;PUBP=j;const h=location.hash;
+  const b=$("#ppl");if(b&&h==="#posts")b.innerHTML=ppH(j);const v=$("#ppv");if(v&&h.startsWith("#post-"))v.innerHTML=ppFull(h.slice(6))}
+ catch(e){PUBT=0;const b=$("#ppl")||$("#ppv");if(b&&!PUBP)b.innerHTML='<p class="mu">تعذر تحميل المشاركات. <button class="ib" onclick="ppLoad()">إعادة المحاولة</button></p>'}}
 /* صفحة الخدمات / القائمة */
 view.services=()=>{if(!USER)return"";
  const c=n=>n?`<i class="bd2">${(+n).toLocaleString("ar-EG")}</i>`:"",
@@ -1233,6 +1251,29 @@ function inst(){if(dp){const d=dp;dp=null;d.prompt();d.userChoice.catch(()=>{});
  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);tst(ios?"من زر المشاركة اختر: إضافة إلى الشاشة الرئيسية":"من قائمة المتصفح (⋮) اختر: تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية",6000)}
 if(isApp())ib().hidden=true;
 if("serviceWorker"in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js").then(r=>{setInterval(()=>r.update(),3600000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}).catch(()=>{});navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had)location.reload()})}
+
+/* ===== زر الرجوع في الهاتف يغلق النوافذ: القائمة الجانبية، قائمة الحساب، النوافذ المنبثقة، قوائم ⋮ =====
+   فتح أي نافذة يضيف خطوة واحدة في سجل المتصفح، فالرجوع يغلقها ويبقيك في نفس الصفحة.
+   الصور لها خطوتها الخاصة (mdl) ونوافذ «مشاركاتي» لها خطواتها (ps)، فلا تتعارض. */
+let OVT=0,OVN=null;
+const ovAny=()=>{const m=$("#udm");return!!($(".sh")||$("#dw.open")||(m&&!m.hidden)||$("details.am[open]"))};
+const ovSt=()=>history.state||{};
+function ovSync(){OVT=0;const s=ovSt();
+ if(ovAny()){if(!s.ovl&&!s.ps&&!s.mdl)try{history.pushState({ovl:1},"",location.href)}catch(e){}}
+ else if(s.ovl)history.back()}
+const ovQ=()=>{if(!OVT)OVT=setTimeout(ovSync,0)};
+function ovCloseAll(){if($("#dw.open"))dr(0);uMenuX();document.querySelectorAll("details.am[open]").forEach(d=>d.open=false);mdMenuX();if(!PSD)shx()}
+addEventListener("popstate",e=>{const s=e.state||{};if(s.ovl||s.ps||s.mdl)return;clearTimeout(OVT);OVT=0;ovCloseAll();
+ if(OVN){const h=OVN;OVN=null;setTimeout(()=>{if(location.hash!==h)location.hash=h})}});
+/* رابط داخل نافذة مفتوحة: نغلق النافذة أولاً (نسحب خطوتها) ثم ننتقل، حتى لا يحتاج الرجوع ضغطتين */
+document.addEventListener("click",e=>{const a=e.target.closest("a[href^='#']");if(!a||a.target||!ovSt().ovl)return;const h=a.getAttribute("href");if(h.length<2)return;
+ if(!a.closest(".sh,#dw,#udm,details.am"))return;e.preventDefault();OVN=h;history.back()},true);
+{const o=sheet;sheet=function(){const r=o.apply(this,arguments);ovQ();return r}}
+{const o=shx;shx=function(){const r=o.apply(this,arguments);ovQ();return r}}
+{const o=dr;dr=function(){const r=o.apply(this,arguments);ovQ();return r}}
+{const o=uMenu;uMenu=function(){const r=o.apply(this,arguments);ovQ();return r}}
+{const o=uMenuX;uMenuX=function(){const r=o.apply(this,arguments);ovQ();return r}}
+document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details.am"))ovQ()},true);
 </script>
 </body>
 </html>
