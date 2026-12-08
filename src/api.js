@@ -773,7 +773,7 @@ async function vFb_(tok, aid) {
   let j = FB_LINK_ON_ ? await g('me?fields=id,name,email,link,picture.width(120).height(120)') : null;
   if (!j || !j.id) j = await g('me?fields=id,name,email,picture.width(120).height(120)');
   if (!j || !j.id) throw new VErr('تعذر التحقق من حساب فيسبوك');
-  return { id: j.id, name: j.name || '', email: j.email || '', link: j.link || '', avatar: (j.picture && j.picture.data && j.picture.data.url) || '' };
+  return { id: j.id, name: j.name || '', email: j.email || '', ev: !!j.email, link: j.link || '', avatar: (j.picture && j.picture.data && j.picture.data.url) || '' };
 }
 /* دخول البريد وكلمة السر عبر Firebase Auth: نتحقق من رمز الدخول عند جوجل نفسه بمفتاح المشروع المضبوط من الإدارة */
 async function vFire_(idToken, key, name, needVerify, A) {
@@ -1003,7 +1003,7 @@ async function profile_(env, p) {
   rs.forEach(r => { k[r.reaction] = (k[r.reaction] || 0) + 1; });
   return J({ p: { code: S_(x.code), name: m.name, email: m.email, avatar: m.avatar, provider: S_(x.provider), created: S_(x.created), last: S_(x.last),
     bio: S_(x.bio), birth: S_(x.birth), age: ageOf_(x.birth), priv: privOf_(x.priv), hasAv: !!S_(x.avc),
-    phone: S_(x.phone), emv: !!m.email && S_(x.emv) === '1', hasPw: (S_(x.provider) === 'email' && !!m.email) || idn.some(r => r.kind === 'email'),
+    phone: S_(x.phone), emv: !!m.email && (S_(x.emv) === '1' || S_(x.provider) === 'google' || S_(x.provider) === 'facebook'), hasPw: (S_(x.provider) === 'email' && !!m.email) || idn.some(r => r.kind === 'email'),
     ...(STAFF_.indexOf(m.role) >= 0 ? { cn: cs.length, ok: cs.filter(r => r.status === 'معتمد').length, rn: rs.length, kinds: k } : {}),
     comments: cs.slice(-20).reverse().map(r => ({ ref: S_(r.ref), title: T[r.ref] || '', date: S_(r.date), text: S_(r.text).slice(0, 300), st: S_(r.status) })) } });
 }
