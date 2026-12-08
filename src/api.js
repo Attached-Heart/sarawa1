@@ -419,7 +419,9 @@ async function login_(env, p) {
   const token = crypto.randomUUID() + crypto.randomUUID();
   await kset(env, 't_' + token, JSON.stringify({ u, role, name }), 21600);
   await log_(env, u, 'login');
-  return J({ token, role, name, acts: ROLES[role] });
+  const ps = await perms_(env, { role, k: 'a_' + u });
+  const acts = ps ? ['getAll', 'ver'].concat([...ps].flatMap(g => PGRP_[g])) : ROLES[role];
+  return J({ token, role, name, acts: [...new Set(acts)] });
 }
 
 /* ---- فيسبوك: قراءة الإعدادات والسجل (النشر نفسه في الخطوة 8) ---- */
@@ -930,11 +932,13 @@ async function vFire_(idToken, key, name, needVerify, A) {
   if (needVerify && !ph && !x.emailVerified) throw new VErr('unverified'); /* الإدارة تشترط تأكيد البريد */
   return { id: x.localId, name: x.displayName || String(name || '').trim().slice(0, 60) || (ph ? 'عضو ' + ph.slice(-4) : em.split('@')[0]), email: em, phone: ph, avatar: x.photoUrl || '', ev: !!x.emailVerified };
 }
-async function memLogin_(env, p) {
+async function memLogin_(env, p, internal) {
   const g = p.action === 'authGoogle', fe = p.action === 'authFire', A = (await cfg_(env)).auth || {};
   let u;
   try { if (!(g ? A.google : fe ? A.fire : A.fb)) throw new VErr('تسجيل الدخول بهذه الطريقة غير مفعّل'); u = g ? await vGoogle_(p.cred, A.google) : fe ? await vFire_(p.idToken, A.fire, p.name, A.verify === 'نعم', A) : await vFb_(p.token, A.fb); }
   catch (e) { return J({ error: e instanceof VErr ? e.message : (g ? 'تعذر التحقق من حساب جوجل' : fe ? 'تعذر التحقق من الحساب' : 'تعذر التحقق من حساب فيسبوك') }); }
+  /* الهاتف: الدخول بالرقم وكلمة السر فقط (phLogin). رمز SMS يُستعمل للتسجيل واستعادة كلمة السر فقط، وهما يستدعيان هذه الدالة داخلياً */
+  if (fe && u.phone && !internal) return J({ error: 'سجّل الدخول برقم الهاتف وكلمة السر' });
   let uid = (g ? 'g_' : fe ? 'e_' : 'f_') + u.id; const fx = v => String(v || '').slice(0, 150), av = /^https:\/\//.test(u.avatar) ? u.avatar.slice(0, 500) : '', now = new Date().toISOString();
   /* إدراج أو تحديث بعبارة واحدة؛ المحظور لا يُحدَّث فيرجع changes = 0 */
   await ensureMemCols_(env);
@@ -948,6 +952,74 @@ async function memLogin_(env, p) {
   const mq = await mem_(env, uid);
   if (mq && mq.rs && mq.rs.site) return J({ error: rsMsg_(mq, 'site') });
   return J(Object.assign({ token: await mkTok_(env, uid), me: await pubMe_(mq, env) }, restored ? { restored: 1 } : {}));
+}
+/* ============ الهاتف وكلمة السر ============
+   تسجيل جديد: رمز SMS مرة واحدة (phReg) ثم كلمة السر تُحفظ مشفّرة (PBKDF2) في عمود pw.
+   الدخول بعد ذلك: رقم الهاتف + كلمة السر بلا SMS (phLogin).
+   نسيت كلمة السر: رمز SMS مرة أخرى لتعيين كلمة جديدة (phReset). */
+const pbk_ = async (pass, salt, it) => hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256' }, await crypto.subtle.importKey('raw', enc.encode(String(pass)), 'PBKDF2', false, ['deriveBits']), 256));
+async function pwMake_(pass) { const salt = crypto.getRandomValues(new Uint8Array(16)); return 'p1:' + hex(salt) + ':' + await pbk_(pass, salt, 100000); }
+async function pwCheck_(stored, pass) {
+  const a = String(stored || '').split(':'); if (a.length !== 3 || a[0] !== 'p1') return false;
+  const salt = Uint8Array.from(a[1].match(/../g) || [], h => parseInt(h, 16));
+  return safeEq(await pbk_(pass, salt, 100000), a[2]);
+}
+const pwOk_ = s => typeof s === 'string' && s.length >= 6 && s.length <= 100;
+const phN_ = s => { s = String(s || '').trim(); return /^\+\d{8,15}$/.test(s) ? s : ''; };
+async function phVerify_(env, p) {
+  const A = (await cfg_(env)).auth || {};
+  if (!A.fire) throw new VErr('الدخول بالهاتف غير مفعّل');
+  const u = await vFire_(p.idToken, A.fire, p.name, false, A);
+  if (!u.phone) throw new VErr('لم يتم تأكيد رقم الهاتف');
+  return u;
+}
+async function phLogin_(env, p) {
+  const A = (await cfg_(env)).auth || {};
+  if (!A.fire || A.phone !== 'نعم') return J({ error: 'تسجيل الدخول بهذه الطريقة غير مفعّل' });
+  const ph = phN_(p.phone), pass = typeof p.pass === 'string' ? p.pass : '';
+  if (!ph || !pass) return J({ error: 'رقم الهاتف أو كلمة السر غير صحيحة' });
+  const fk = 'pf_' + ph, fails = +(await kget(env, fk)) || 0;
+  if (fails >= 8) return J({ error: 'محاولات كثيرة، حاول بعد 15 دقيقة' });
+  const burn = async () => { const now = Date.now(); await run(env, `INSERT INTO kv(k, v, exp) VALUES(?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CASE WHEN kv.exp <> 0 AND kv.exp < ? THEN '1' ELSE CAST(kv.v AS INTEGER) + 1 END, exp = excluded.exp`, fk, now + 900000, now); return J({ error: 'رقم الهاتف أو كلمة السر غير صحيحة' }); };
+  await ensureMemCols_(env);
+  const rows = await all(env, 'SELECT uid, pw FROM "الأعضاء" WHERE phone = ? ORDER BY _rowid', ph), row = rows.find(r => r.pw);
+  if (!row) {
+    await pbk_(pass, new Uint8Array(16), 100000); /* زمن متقارب سواء وُجد الرقم أم لا */
+    if (rows.length) return J({ error: 'هذا الحساب بلا كلمة سر بعد. اضغط «نسيت كلمة السر» لتعيينها برمز SMS' });
+    return burn();
+  }
+  if (!await pwCheck_(row.pw, pass)) return burn();
+  await kdel(env, fk);
+  const restored = await restoreOnLogin_(env, row.uid), mq = await mem_(env, row.uid);
+  if (!mq) return burn();
+  if (mq.status === 'محذوف') return J({ error: 'هذا الحساب محذوف', off: 'deleted', at: await apTok_(env, row.uid) });
+  if (mq.rs && mq.rs.site) return J({ error: rsMsg_(mq, 'site') });
+  if (mq.status === 'محظور') return J({ error: 'هذا الحساب محظور' });
+  await run(env, 'UPDATE "الأعضاء" SET last = ? WHERE uid = ?', new Date().toISOString(), String(row.uid));
+  return J(Object.assign({ token: await mkTok_(env, row.uid), me: await pubMe_(mq, env) }, restored ? { restored: 1 } : {}));
+}
+async function phReg_(env, p) {
+  if (!pwOk_(p.pass)) return J({ error: 'كلمة السر ضعيفة، استخدم 6 أحرف على الأقل' });
+  const nm = String(p.name || '').trim().slice(0, 60);
+  if (nm.length < 2) return J({ error: 'اكتب اسمك (حرفان على الأقل)' });
+  let u; try { u = await phVerify_(env, { idToken: p.idToken, name: nm }); } catch (e) { return J({ error: e instanceof VErr ? e.message : 'تعذر التحقق من الحساب' }); }
+  await ensureMemCols_(env);
+  if ((await all(env, `SELECT pw FROM "الأعضاء" WHERE phone = ? AND status IS NOT 'محذوف'`, u.phone)).some(r => r.pw)) return J({ error: 'هذا الرقم مسجّل بالفعل، سجّل الدخول برقم الهاتف وكلمة السر' });
+  const res = await memLogin_(env, { action: 'authFire', idToken: p.idToken, name: nm }, true);
+  let j = null; try { j = await res.clone().json(); } catch (e) {}
+  if (j && j.token) { const m = await memOf_(env, j.token); if (m) await run(env, 'UPDATE "الأعضاء" SET pw = ? WHERE uid = ?', await pwMake_(p.pass), String(m.uid)); }
+  return res;
+}
+async function phReset_(env, p) {
+  if (!pwOk_(p.pass)) return J({ error: 'كلمة السر ضعيفة، استخدم 6 أحرف على الأقل' });
+  let u; try { u = await phVerify_(env, { idToken: p.idToken }); } catch (e) { return J({ error: e instanceof VErr ? e.message : 'تعذر التحقق من الحساب' }); }
+  await ensureMemCols_(env); await ensureIdent_(env);
+  const mp = await one(env, 'SELECT member FROM "الهويات" WHERE ext = ?', 'e_' + u.id);
+  const r = mp && mp.member ? { uid: mp.member } : await one(env, `SELECT uid FROM "الأعضاء" WHERE (phone = ? OR uid = ?) AND status IS NOT 'محذوف' ORDER BY _rowid LIMIT 1`, u.phone, 'e_' + u.id);
+  if (!r) return J({ error: 'لا يوجد حساب بهذا الرقم، أنشئ حساباً جديداً' });
+  await run(env, 'UPDATE "الأعضاء" SET pw = ? WHERE uid = ?', await pwMake_(p.pass), String(r.uid));
+  await kdel(env, 'pf_' + u.phone);
+  return memLogin_(env, { action: 'authFire', idToken: p.idToken, name: '' }, true);
 }
 /* مشاركاتي: يعرضها العضو ويعدّلها. غير المنشورة (جديد/مرفوض) تُعدَّل مباشرة، وبعد القبول يُحفظ التعديل معلّقًا حتى توافق الإدارة */
 const subSplit_ = t => { t = String(t || ''); const k = t.indexOf('\n\n'); return k > 0 && k <= 120 ? [t.slice(0, k), t.slice(k + 2)] : [t.slice(0, 60), t]; };
@@ -1005,7 +1077,7 @@ let memCols_ = false;
 async function ensureMemCols_(env) {
   if (memCols_) return;
   const cols = (await all(env, 'PRAGMA table_info("الأعضاء")')).map(r => r.name);
-  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'emv', 'delat', 'rs']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
+  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'emv', 'delat', 'rs', 'pw']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
   memCols_ = true;
 }
 /* الهويات المربوطة: بريد أو هاتف أُضيف (بعد التأكيد) لحساب قائم، فيدخل به العضو إلى نفس الحساب.
@@ -1185,7 +1257,7 @@ async function purge_(env, uid) {
     D('DELETE FROM "حظر المراسلة" WHERE "by" = ?', h),
     D('DELETE FROM "إعدادات المحادثات" WHERE me = ?', h),
     D('DELETE FROM "الهويات" WHERE member = ?', String(uid)),
-    D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', emv = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '' WHERE uid = ?`, String(uid))
+    D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', emv = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '', pw = '' WHERE uid = ?`, String(uid))
   ];
   await env.DB.batch(st); /* ذرّي */
   const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
@@ -1698,7 +1770,7 @@ async function reportArt_(env, p) {
 /* ---- توزيع إجراءات الأعضاء العامة (MEMA_) ---- */
 const MEMA_ = {
   watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, appeal: appeal_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_, linkEmail: linkEmail_, linkPhone: linkPhone_,
-  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_, mySub: mySub_, editSub: editSub_,
+  authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, phReg: phReg_, phLogin: phLogin_, phReset: phReset_, delMine: delMine_, mySubs: mySubs_, mySub: mySub_, editSub: editSub_,
   me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m, env) }) : J({ error: 'expired' }); }
 };
 
