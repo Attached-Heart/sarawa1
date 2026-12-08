@@ -91,7 +91,7 @@ function safeEq(a, b) { if (a.length !== b.length) return false; let d = 0; for 
 /* ---- الأعضاء والجلسات ---- */
 async function mem_(env, uid) {
   const x = await one(env, 'SELECT * FROM "الأعضاء" WHERE uid = ?', String(uid));
-  return x ? { row: x._rowid + 1, uid: x.uid, name: x.name == null ? '' : x.name, email: x.email == null ? '' : x.email, avatar: x.avatar == null ? '' : x.avatar, role: x.role || 'member', status: x.status || 'نشط', last: x.last == null ? '' : x.last } : null;
+  return x ? { row: x._rowid + 1, uid: x.uid, name: x.name == null ? '' : x.name, email: x.email == null ? '' : x.email, avatar: x.avatar == null ? '' : x.avatar, role: x.role || 'member', status: x.status || 'نشط', last: x.last == null ? '' : x.last, delat: x.delat == null ? '' : String(x.delat) } : null;
 }
 /* آخر ظهور: يُحدَّث عند نشاط العضو، مرة كل دقيقتين كحد أقصى لتقليل الكتابة */
 async function touch_(env, m) {
@@ -103,7 +103,7 @@ async function touch_(env, m) {
 async function memOf_(env, t) {
   const a = String(t || '').split('.');
   if (a.length !== 3 || a[0] !== 'm' || !safeEq(await sig_(env, a[1]), a[2])) return null;
-  try { const o = JSON.parse(dec.decode(unb64ws(a[1]))); if (!(o.e > Date.now())) return null; const m = await mem_(env, o.u); if (m) await touch_(env, m); return m; } catch (e) { return null; }
+  try { const o = JSON.parse(dec.decode(unb64ws(a[1]))); if (!(o.e > Date.now())) return null; const m = await mem_(env, o.u); if (m && m.status === 'محذوف') return null; /* حساب محذوف (موقوف): لا جلسات */ if (m) await touch_(env, m); return m; } catch (e) { return null; }
 }
 async function actor_(env, t) {
   t = String(t || ''); if (!t) return null;
@@ -206,10 +206,11 @@ async function doGet(env, q) {
     if (!L) {
       await ensureCodes_(env);
       const CD = {};
-      for (const r of await all(env, 'SELECT uid, code FROM "الأعضاء"')) CD[await uh_(r.uid)] = r.code || '';
+      const OFFH = {};
+      for (const r of await all(env, 'SELECT uid, code, status FROM "الأعضاء"')) { const hh = await uh_(r.uid); CD[hh] = r.code || ''; if (r.status === 'محذوف') OFFH[hh] = 1; }
       L = (await all(env, `SELECT * FROM "التعليقات" WHERE ref = ? AND status = 'معتمد' ORDER BY _rowid`, String(id))).map(r => {
         r = nz(r);
-        return { id: r.id || 'o' + r.date, parent: r.parent || '', date: r.date, name: r.name, text: r.text, reply: r.reply || '', u: r.uid || '', c: CD[r.uid] || '', av: r.avatar || '' };
+        return { id: r.id || 'o' + r.date, parent: r.parent || '', date: r.date, name: OFFH[r.uid] ? dn_(r.name) : r.name, text: r.text, reply: r.reply || '', u: r.uid || '', c: CD[r.uid] || '', av: r.avatar || '' };
       });
       await cput(env, k, L, 900);
     }
@@ -502,7 +503,7 @@ async function statsH_(env, p, me) {
   (await all(env, 'SELECT provider, role, status, created, last FROM "الأعضاء"')).forEach(r => {
     M.total++; bump(mem, r.created);
     if (r.provider === 'google') M.google++; else if (r.provider === 'email') M.email++; else M.facebook++;
-    if (r.status === 'محظور') M.banned++; else M.active++;
+    if (r.status === 'محذوف') M.deleted = (M.deleted || 0) + 1; else if (r.status === 'محظور') M.banned++; else M.active++;
     if (r.role && r.role !== 'member') M.staff++;
     if (r.last && Date.now() - new Date(r.last).getTime() < 7 * 864e5) M.act7++;
   });
@@ -595,7 +596,7 @@ async function commentsH_(env, p, me) {
     case 'subEdit': { /* قبول أو رفض تعديل عضو على مشاركة منشورة */
       if (!(p.row >= 2)) return J({ error: 'bad request' });
       const x = await one(env, 'SELECT pend FROM "المشاركات" WHERE _rowid = ?', rowId_(p.row)), q = x && subJson_(x.pend);
-      if (p.ok && q) await run(env, "UPDATE \"المشاركات\" SET text = ?, pend = '' WHERE _rowid = ?", String(q.text).slice(0, 3000), rowId_(p.row));
+      if (p.ok && q) { await run(env, "UPDATE \"المشاركات\" SET text = ?, pend = '' WHERE _rowid = ?", String(q.text).slice(0, 3000), rowId_(p.row)); if (Array.isArray(q.media)) await run(env, 'UPDATE "المشاركات" SET media = ? WHERE _rowid = ?', q.media.filter(k => MEDIA_KEY_.test(String(k))).slice(0, 4).join(','), rowId_(p.row)); }
       else await run(env, "UPDATE \"المشاركات\" SET pend = '' WHERE _rowid = ?", rowId_(p.row));
       return J({ ok: 1 });
     }
@@ -620,7 +621,7 @@ async function commentsH_(env, p, me) {
   }
 }
 
-/* ============ حذف بيانات عضو (Code-5 erase_) ============ */
+/* ============ حذف بيانات عضو (erase_: حذف كامل — غير مستخدمة حاليًا، استُبدلت بالإيقاف 30 يومًا ثم purge_) ============ */
 const MSG_ = 'المراسلات';
 async function erase_(env, uid) {
   const m = await mem_(env, uid); if (!m) return;
@@ -658,14 +659,14 @@ async function erase_(env, uid) {
 async function membersH_(env, p, me) {
   switch (p.action) {
     case 'members': {
-      await ensureCodes_(env);
+      await ensureCodes_(env); await ensureMemCols_(env); await purgeDue_(env);
       const cc = {}, rc = {};
       (await all(env, `SELECT uid, COUNT(*) AS n FROM "التعليقات" WHERE uid IS NOT NULL AND uid <> '' GROUP BY uid`)).forEach(r => { cc[r.uid] = r.n; });
       (await all(env, 'SELECT device, COUNT(*) AS n FROM "التفاعلات" GROUP BY device')).forEach(r => { rc[r.device] = r.n; });
       const list = [];
       for (const m of await all(env, 'SELECT * FROM "الأعضاء" ORDER BY _rowid DESC')) {
         const h = await uh_(m.uid);
-        list.push({ uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: me.role === 'moderator' ? '' : (S_(m.email) || S_(m.phone)), av: S_(m.avatar), role: m.role || 'member', st: m.status || 'نشط', created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
+        list.push({ uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: me.role === 'moderator' ? '' : (S_(m.email) || S_(m.phone)), av: S_(m.avatar), role: m.role || 'member', st: m.status || 'نشط', da: S_(m.delat), created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
       }
       return J({ list });
     }
@@ -680,7 +681,10 @@ async function membersH_(env, p, me) {
     case 'memBan': {
       const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
       if (m.role !== 'member' && me.role !== 'owner') return J({ error: 'لا يمكن حظر عضو من فريق الإدارة' });
-      await run(env, 'UPDATE "الأعضاء" SET status = ? WHERE uid = ?', p.ban ? 'محظور' : 'نشط', m.uid);
+      if (m.status === 'محذوف' && m.name === 'محذوف' && !m.delat) return J({ error: 'الحساب مُسح نهائيًا ولا يمكن استعادته' });
+      await ensureMemCols_(env);
+      await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', p.ban ? 'محظور' : 'نشط', '', m.uid);
+      if (m.status === 'محذوف') await refreshNames_(env, m.uid);
       return J({ ok: 1 });
     }
     case 'memRole': {
@@ -688,7 +692,15 @@ async function membersH_(env, p, me) {
       await run(env, 'UPDATE "الأعضاء" SET role = ? WHERE uid = ?', p.role, m.uid);
       return J({ ok: 1 });
     }
-    case 'memDel': { if (me.role !== 'owner') return J({ error: 'الحذف للمالك فقط' }); await erase_(env, p.uid); return J({ ok: 1 }); }
+    case 'memDel': {
+      if (me.role !== 'owner') return J({ error: 'الحذف للمالك فقط' });
+      const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
+      if (m.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك' });
+      /* حذف ناعم: يُوقَف الحساب فقط (الحالة «محذوف») وتبقى مشاركاته ورسائله وتعليقاته وتفاعلاته كما هي */
+      await run(env, 'UPDATE "الأعضاء" SET status = ? WHERE uid = ?', 'محذوف', m.uid);
+      await refreshNames_(env, m.uid);
+      return J({ ok: 1 });
+    }
   }
 }
 
@@ -759,10 +771,11 @@ async function memLogin_(env, p) {
   const uid = (g ? 'g_' : fe ? 'e_' : 'f_') + u.id, fx = v => String(v || '').slice(0, 150), av = /^https:\/\//.test(u.avatar) ? u.avatar.slice(0, 500) : '', now = new Date().toISOString();
   /* إدراج أو تحديث بعبارة واحدة؛ المحظور لا يُحدَّث فيرجع changes = 0 */
   await ensureMemCols_(env);
+  const restored = await restoreOnLogin_(env, uid);
   const fl = FB_LINK_ON_ && u.link ? cleanLink_(u.link, FB_HOSTS_) : '';
-  const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, phone, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET phone = CASE WHEN COALESCE(excluded.phone, '') <> '' THEN excluded.phone ELSE "الأعضاء".phone END, avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور'`, uid, g ? 'google' : fe ? (u.phone ? 'phone' : 'email') : 'facebook', fx(u.name) || 'عضو', fx(u.email), fx(u.phone), av, av, fl || '', now, now);
-  if (!(r.meta && r.meta.changes)) return J({ error: 'هذا الحساب محظور' });
-  return J({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) });
+  const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, phone, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET phone = CASE WHEN COALESCE(excluded.phone, '') <> '' THEN excluded.phone ELSE "الأعضاء".phone END, avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور' AND "الأعضاء".status IS NOT 'محذوف'`, uid, g ? 'google' : fe ? (u.phone ? 'phone' : 'email') : 'facebook', fx(u.name) || 'عضو', fx(u.email), fx(u.phone), av, av, fl || '', now, now);
+  if (!(r.meta && r.meta.changes)) { const dm = await mem_(env, uid); return J({ error: dm && dm.status === 'محذوف' ? 'هذا الحساب محذوف' : 'هذا الحساب محظور' }); }
+  return J(Object.assign({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) }, restored ? { restored: 1 } : {}));
 }
 /* مشاركاتي: يعرضها العضو ويعدّلها. غير المنشورة (جديد/مرفوض) تُعدَّل مباشرة، وبعد القبول يُحفظ التعديل معلّقًا حتى توافق الإدارة */
 const subSplit_ = t => { t = String(t || ''); const k = t.indexOf('\n\n'); return k > 0 && k <= 120 ? [t.slice(0, k), t.slice(k + 2)] : [t.slice(0, 60), t]; };
@@ -780,18 +793,22 @@ async function mySub_(env, p) {
   const x = await one(env, 'SELECT date, text, status, media, pend FROM "المشاركات" WHERE ref = ? AND uid = ? ORDER BY _rowid LIMIT 1', String(p.ref || '').slice(0, 40), await uh_(m.uid));
   if (!x) return J({ error: 'المشاركة غير موجودة' });
   const [t, b] = subSplit_(x.text), q = subJson_(x.pend), pd = q ? subSplit_(q.text) : null;
-  return J({ d: String(x.date || '').slice(0, 10), t, b, s: String(x.status || 'جديد'), direct: subOpen_(x.status), media: String(x.media || '').split(',').filter(k => /^[0-9a-f-]{36}\.(jpg|mp4|webm)$/.test(k)), pend: pd ? { t: pd[0], b: pd[1] } : null });
+  return J({ d: String(x.date || '').slice(0, 10), t, b, s: String(x.status || 'جديد'), direct: subOpen_(x.status), media: String(x.media || '').split(',').filter(k => /^[0-9a-f-]{36}\.(jpg|mp4|webm)$/.test(k)), pend: pd ? { t: pd[0], b: pd[1], media: Array.isArray(q.media) ? q.media.filter(k => MEDIA_KEY_.test(String(k))) : null } : null });
 }
 async function editSub_(env, p) {
   const m = await memOf_(env, p.token); if (!m || m.status === 'محظور') return J({ error: 'expired' });
   await ensurePostCol_(env);
-  const x = await one(env, 'SELECT _rowid, status FROM "المشاركات" WHERE ref = ? AND uid = ? ORDER BY _rowid LIMIT 1', String(p.ref || '').slice(0, 40), await uh_(m.uid));
+  const x = await one(env, 'SELECT _rowid, status, media, pend FROM "المشاركات" WHERE ref = ? AND uid = ? ORDER BY _rowid LIMIT 1', String(p.ref || '').slice(0, 40), await uh_(m.uid));
   if (!x) return J({ error: 'المشاركة غير موجودة' });
+  const q0 = subJson_(x.pend), allowed = String(x.media || '').split(',').concat(q0 && Array.isArray(q0.media) ? q0.media : []).filter(k => MEDIA_KEY_.test(k));
+  const keep = (Array.isArray(p.keep) ? p.keep : []).map(k => String(k || '').split('/').pop()).filter((k, i, z) => allowed.indexOf(k) >= 0 && z.indexOf(k) === i);
+  const ad = await mediaKeys_(env, p.add, 'mediaPosts', 4); if (ad.err) return J({ error: ad.err });
+  const media = keep.concat(ad.list.filter(k => keep.indexOf(k) < 0)); if (media.length > 4) return J({ error: 'الحد الأقصى 4 ملفات' });
   const ttl = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), body = String(p.text || '').trim().slice(0, 2800);
   if (!ttl || !body) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
   const text = ttl + '\n\n' + body;
-  if (subOpen_(x.status)) { await run(env, "UPDATE \"المشاركات\" SET text = ?, status = 'جديد', pend = '' WHERE _rowid = ?", text, x._rowid); await bump_(env); return J({ ok: 1, mode: 'direct' }); }
-  await run(env, 'UPDATE "المشاركات" SET pend = ? WHERE _rowid = ?', JSON.stringify({ text, ts: new Date().toISOString() }), x._rowid);
+  if (subOpen_(x.status)) { await run(env, "UPDATE \"المشاركات\" SET text = ?, media = ?, status = 'جديد', pend = '' WHERE _rowid = ?", text, media.join(','), x._rowid); await bump_(env); return J({ ok: 1, mode: 'direct' }); }
+  await run(env, 'UPDATE "المشاركات" SET pend = ? WHERE _rowid = ?', JSON.stringify({ text, media, ts: new Date().toISOString() }), x._rowid);
   await bump_(env); return J({ ok: 1, mode: 'pending' });
 }
 async function delMine_(env, p) {
@@ -816,7 +833,7 @@ let memCols_ = false;
 async function ensureMemCols_(env) {
   if (memCols_) return;
   const cols = (await all(env, 'PRAGMA table_info("الأعضاء")')).map(r => r.name);
-  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
+  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'delat']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
   memCols_ = true;
 }
 /* من يرى كل حقل: me = صاحب الملف فقط، friends = أصدقاؤه، all = كل أعضاء المجلة */
@@ -901,7 +918,60 @@ async function profile_(env, p) {
 async function eraseMe_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   if (p.confirm !== 'حذف') return J({ error: 'اكتب كلمة حذف للتأكيد' });
-  await erase_(env, m.uid); return J({ ok: 1 });
+  if (m.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك من هنا' });
+  /* إيقاف الحساب فورًا ثم مسح بياناته الشخصية بعد 30 يومًا. المشاركات والتفاعلات والرسائل لا تُحذف */
+  await ensureMemCols_(env);
+  const due = new Date(Date.now() + GRACE_DAYS_ * 864e5).toISOString();
+  await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', 'محذوف', due, m.uid);
+  await refreshNames_(env, m.uid);
+  return J({ ok: 1, due });
+}
+/* تحديث الأسماء المخبّأة بعد تغيّر حالة العضو (تعليقات منشورة) */
+async function refreshNames_(env, uid) {
+  const h = await uh_(uid), v = await ver_(env), ks = [];
+  (await all(env, 'SELECT ref FROM "التعليقات" WHERE uid = ?', h)).forEach(r => ks.push('cm' + S_(r.ref) + '@' + v));
+  if (ks.length) await kdel(env, ...ks);
+  await bump_(env); await bumpA_(env);
+}
+/* المسح النهائي بعد انتهاء المهلة: تُمسح بيانات الحساب الشخصية فقط.
+   تبقى المشاركات والتعليقات والتفاعلات ورسائل الأعضاء (بلا اسم)، وتُحذف إعدادات المحادثات والأصدقاء من جهته هو */
+async function purge_(env, uid) {
+  const x = await one(env, 'SELECT * FROM "الأعضاء" WHERE uid = ?', String(uid)); if (!x || x.status !== 'محذوف') return;
+  await ensureMemCols_(env); await ensurePostCol_(env); await ensureCs_(env);
+  const h = await uh_(uid), D = (sql, ...b) => env.DB.prepare(sql).bind(...b);
+  const ids = [String(x.email || '').toLowerCase(), String(x.phone || '').toLowerCase(), String(uid).toLowerCase()].filter(Boolean);
+  const st = [
+    D('UPDATE "التعليقات" SET name = ?, avatar = ?, contact = ? WHERE uid = ?', 'محذوف', '', '', h),
+    D('UPDATE "المشاركات" SET name = ?, contact = ? WHERE uid = ?', 'محذوف', '', h),
+    D(`UPDATE "المشاركات" SET name = ?, contact = ? WHERE lower(CAST(contact AS TEXT)) IN (${ids.map(() => '?').join(',')})`, 'محذوف', '', ...ids),
+    D('DELETE FROM "الأصدقاء" WHERE "from" = ? OR "to" = ?', h, h),
+    D('DELETE FROM "متابعة المنشورات" WHERE h = ?', h),
+    D('DELETE FROM "تفعيل المراسلة" WHERE member = ?', h),
+    D('DELETE FROM "حظر المراسلة" WHERE "by" = ?', h),
+    D('DELETE FROM "إعدادات المحادثات" WHERE me = ?', h),
+    D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '' WHERE uid = ?`, String(uid))
+  ];
+  await env.DB.batch(st); /* ذرّي */
+  const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
+  await refreshNames_(env, uid);
+}
+/* دخول عضو حذف حسابه بنفسه خلال مهلة الـ30 يومًا = استرجاع الحساب تلقائيًا.
+   لا ينطبق على حذف الإدارة (بلا موعد) ولا على المحظور ولا بعد انتهاء المهلة */
+export async function restoreOnLogin_(env, uid) {
+  const m = await mem_(env, uid);
+  if (!m || m.status !== 'محذوف' || !m.delat) return false;
+  if (!(Date.parse(m.delat) > Date.now())) { await purgeDue_(env); return false; } /* انتهت المهلة: يُمسح ولا يُسترجع */
+  const r = await run(env, `UPDATE "الأعضاء" SET status = 'نشط', delat = '' WHERE uid = ? AND status = 'محذوف' AND delat = ?`, String(uid), m.delat);
+  if (!(r.meta && r.meta.changes)) return false;
+  await refreshNames_(env, uid);
+  return true;
+}
+/* يُستدعى من cron كل 10 دقائق ومن قائمة الأعضاء */
+export async function purgeDue_(env) {
+  await ensureMemCols_(env);
+  const rows = await all(env, `SELECT uid FROM "الأعضاء" WHERE status = 'محذوف' AND delat IS NOT NULL AND delat <> '' AND delat <= ? LIMIT 20`, new Date().toISOString());
+  for (const r of rows) { try { await purge_(env, r.uid); } catch (e) { console.error('purge', e && (e.stack || e)); } }
+  return rows.length;
 }
 
 /* ============ مراسلة الإدارة (Code-5 13-messages) ============ */
@@ -931,7 +1001,7 @@ async function msgH_(env, p, me) {
   switch (p.action) {
     case 'msgThreads': {
       const who = {}, T = {}, A = {};
-      (await all(env, 'SELECT uid, name, last FROM "الأعضاء"')).forEach(r => { who[r.uid] = r.name; A[r.uid] = S_(r.last); });
+      (await all(env, 'SELECT uid, name, last, status FROM "الأعضاء"')).forEach(r => { who[r.uid] = r.status === 'محذوف' ? dn_(r.name) : r.name; A[r.uid] = S_(r.last); });
       (await all(env, 'SELECT * FROM "المراسلات" ORDER BY _rowid')).forEach(x => {
         const u = x.uid, t = T[u] || (T[u] = { uid: u, name: who[u] || 'عضو', unread: 0, at: A[u] || '' });
         t.last = S_(x.text).slice(0, 80); t.date = S_(x.date);
@@ -1055,9 +1125,18 @@ async function ensureMsgCols_(env) {
 const parseRx_ = v => { try { const o = JSON.parse(v || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
 const RX_OK_ = ['👍', '❤️', '😂', '😮', '😢', '🙏'], rxNorm_ = x => String(x || '').replace(/\uFE0F/g, '');
 const lastOf_ = async (env, id) => { for (const r of await all(env, 'SELECT uid, last FROM "الأعضاء"')) if (await uh_(r.uid) === id) return S_(r.last); return ''; };
-const whoMap_ = async env => {
+/* live = بلا المحذوفين (للأصدقاء والاقتراحات). بدونها يظهر المحذوف باسمه + (محذوف) ليبقى سجل المراسلات مفهومًا */
+const GRACE_DAYS_ = 30;                                   /* مهلة إيقاف الحساب قبل المسح النهائي */
+const dn_ = n => { n = S_(n); return n === 'محذوف' ? n : n + ' (محذوف)'; };
+const leftDays_ = d => Math.max(1, Math.ceil((Date.parse(d) - Date.now()) / 864e5));
+const whoMap_ = async (env, live) => {
   const who = {};
-  for (const r of await all(env, 'SELECT uid, name, avatar, code, status FROM "الأعضاء" ORDER BY _rowid')) if (r.status !== 'محظور') { const id = await uh_(r.uid); who[id] = { id, name: S_(r.name), av: S_(r.avatar), code: S_(r.code) }; }
+  for (const r of await all(env, 'SELECT uid, name, avatar, code, status FROM "الأعضاء" ORDER BY _rowid')) {
+    if (r.status === 'محظور') continue;
+    const off = r.status === 'محذوف'; if (off && live) continue;
+    const id = await uh_(r.uid);
+    who[id] = Object.assign({ id, name: off ? dn_(r.name) : S_(r.name), av: S_(r.avatar), code: S_(r.code) }, off ? { off: 1 } : {});
+  }
   return who;
 };
 async function chat_(env, p) {
@@ -1065,7 +1144,7 @@ async function chat_(env, p) {
   if (m.status === 'محظور') return J({ error: 'حسابك محظور من المراسلة' });
   await ensureCodes_(env);
   const me = await uh_(m.uid), peer = String(p.peer || ''), who = await whoMap_(env), on = {};
-  Object.keys(who).forEach(k => { on[k] = 1; });
+  Object.keys(who).forEach(k => { if (!who[k].off) on[k] = 1; });
   const blocks = await all(env, 'SELECT "by", blocked FROM "حظر المراسلة"'), blocked = (a, b) => blocks.some(r => r.by === a && r.blocked === b);
   const CH = () => all(env, 'SELECT * FROM "رسائل الأعضاء" WHERE "from" = ? OR "to" = ? ORDER BY _rowid', me, me);
   await ensureReq_(env);
@@ -1114,6 +1193,7 @@ async function chat_(env, p) {
     return J({ list: Object.values(who).filter(w => w.id !== me && on[w.id] && !blocked(w.id, me) && String(w.name).toLowerCase().indexOf(q) >= 0).slice(0, 20) });
   }
   if (!who[peer] || peer === me) return J({ error: 'العضو غير متاح' });
+  if (who[peer].off && (p.op === 'send' || p.op === 'react')) return J({ error: 'هذا الحساب محذوف ولا يمكن مراسلته' });
   if (p.op === 'open') {
     const rows = (await CH()).filter(r => (r.from === me && r.to === peer) || (r.from === peer && r.to === me));
     await ensureCs_(env);
@@ -1234,7 +1314,7 @@ async function friends_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   if (m.status === 'محظور') return J({ error: 'حسابك محظور' });
   await ensureCodes_(env);
-  const me = await uh_(m.uid), peer = String(p.peer || ''), who = await whoMap_(env), on = {};
+  const me = await uh_(m.uid), peer = String(p.peer || ''), who = await whoMap_(env, true), on = {};
   Object.keys(who).forEach(k => { on[k] = 1; });
   const blocks = await all(env, 'SELECT "by", blocked FROM "حظر المراسلة"'), blocked = (a, b) => blocks.some(r => (r.by === a && r.blocked === b) || (r.by === b && r.blocked === a));
   const all_ = await all(env, 'SELECT * FROM "الأصدقاء" ORDER BY _rowid'), pair = x => (x.from === me && x.to === peer) || (x.from === peer && x.to === me);
@@ -1261,11 +1341,12 @@ async function friends_(env, p) {
     return J({ list: L });
   }
   if (p.op === 'who') {
-    const c = String(p.code || '').toUpperCase(), u = Object.values(who).find(w => w.code === c);
+    const c = String(p.code || '').toUpperCase(), u = Object.values(await whoMap_(env)).find(w => w.code === c);
     if (!u) return J({ error: 'العضو غير موجود' });
     const rel = all_.filter(x => (x.from === me && x.to === u.id) || (x.from === u.id && x.to === me))[0];
     await ensureMemCols_(env);
     let created = '', last = '', row = null; for (const r of await all(env, 'SELECT * FROM "الأعضاء" ORDER BY _rowid')) if (await uh_(r.uid) === u.id) { created = S_(r.created); last = S_(r.last); row = r; break; }
+    if (u.off) return J({ u: { id: u.id, name: u.name, av: u.av, code: u.code, joined: created, off: 1 }, me: false, rel: 'none', can: false });
     /* الإحصاءات للإدارة فقط، وآخر ظهور للأصدقاء والإدارة فقط */
     const staff = STAFF_.indexOf(m.role) >= 0, U = { id: u.id, name: u.name, av: u.av, code: u.code, joined: created };
     if (staff) U.cn = (await one(env, `SELECT COUNT(*) AS n FROM "التعليقات" WHERE uid = ? AND status = 'معتمد'`, u.id)).n;
@@ -1305,7 +1386,7 @@ async function reactors_(env, p) {
   if (!await memOf_(env, p.token)) return J({ error: 'expired' });
   await ensureCodes_(env);
   const who = {}, counts = {}, list = []; let total = 0, guests = 0;
-  for (const r of await all(env, 'SELECT uid, name, code FROM "الأعضاء"')) who[await uh_(r.uid)] = { n: S_(r.name), c: S_(r.code) };
+  for (const r of await all(env, 'SELECT uid, name, code, status FROM "الأعضاء"')) who[await uh_(r.uid)] = { n: r.status === 'محذوف' ? dn_(r.name) : S_(r.name), c: S_(r.code) };
   (await all(env, 'SELECT * FROM "التفاعلات" WHERE id = ? ORDER BY _rowid', String(p.ref))).forEach(r => {
     total++; counts[r.reaction] = (counts[r.reaction] || 0) + 1;
     if (who[r.device]) list.push({ name: who[r.device].n, code: who[r.device].c, k: r.reaction }); else guests++;

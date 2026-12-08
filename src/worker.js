@@ -4,7 +4,7 @@
    /upload     → رفع صور/فيديو الأعضاء (api.onUpload)
    /media/<id> → الصور والفيديو المرفوعة (src/media.js)
    أي مسار آخر → ملفات الموقع من مجلد public (ربط ASSETS)
-   scheduled   → النشر التلقائي على فيسبوك كل 10 دقائق (من wrangler.toml)
+   scheduled   → النشر التلقائي على فيسبوك + مسح الحسابات المنتهية مهلتها، كل 10 دقائق (من wrangler.toml)
    ============================================================ */
 import * as api from './api.js';
 import * as media from './media.js';
@@ -25,5 +25,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(api.fbAuto_(env, env.SITE_URL || '').catch(e => console.error('fbAuto', e && (e.stack || e))));
+    ctx.waitUntil(api.purgeDue_(env).catch(e => console.error('purgeDue', e && (e.stack || e))));   /* مسح الحسابات المنتهية مهلتها (30 يومًا) */
   }
 };
