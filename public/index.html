@@ -330,6 +330,17 @@ a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;te
 .ppm{display:inline-block;margin-top:6px;color:var(--pri);font-weight:700;font-size:.92em}
 .ppfull h1{margin:12px 0 6px}.ppo{background:var(--line);color:var(--head)}
 .pptag{margin-inline-start:auto;font-size:.8em;padding:2px 10px;border-radius:999px;background:var(--line);color:var(--head)}
+.offb{text-align:center}.offi{font-size:46px;line-height:1.2}.offb h3{margin:6px 0;color:var(--head)}
+.offm{display:flex;flex-direction:column;gap:6px;max-height:38vh;overflow:auto;margin:10px 0}.offm:empty{display:none}
+.offm .om{max-width:85%;padding:8px 12px;border-radius:14px;background:var(--line);color:var(--head);align-self:flex-end;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.offm .om.me{align-self:flex-start;background:var(--pri);color:#fff}.offm .om small{display:block;opacity:.75;font-size:.78em}
+#offt{width:100%;box-sizing:border-box;resize:vertical}.offs{width:100%;margin-top:6px}.offn{font-size:.85em}
+.mrl{text-align:center;margin:10px 0 4px}
+.mrk{list-style:none;margin:12px 0;padding:0}.mrk li{margin:0 0 8px}
+.mrk a{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:14px;color:inherit;text-decoration:none}
+.mrk a:hover{border-color:var(--pri)}.mrn{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--pri);color:#fff;font-weight:800}
+.mrk li:nth-child(n+4) .mrn{background:var(--line);color:var(--head)}
+.mrk img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}.mrt{min-width:0}.mrt b{display:block;color:var(--head);line-height:1.5}.mrt small{color:var(--mut)}.mrt svg.i{width:14px;height:14px;vertical-align:-2px}
 </style>
 </head>
 <body>
@@ -395,7 +406,7 @@ home(){
  const B={
   hero:()=>`<div class="lead"><a class="hero" href="#a-${esc(h.id)}"${bg}><span class="tag">${sIc(h.section)}${esc(h.section)}</span><h1>${esc(h.title)}</h1><small>${tm(h.date)}</small></a><div class="side">${r.slice(0,3).map(card).join("")}</div></div>`+adSlot("top"),
   events:()=>{const u=DATA.filter(a=>a.eventdate&&new Date(a.eventdate)>=td).sort((a,b)=>new Date(a.eventdate)-new Date(b.eventdate)).slice(0,3);return u.length?hd("المناسبات القادمة","cal")+`<div class="grid">${u.map(a=>`<a class="item" href="#a-${esc(a.id)}"><span class="tag">${fmt(a.eventdate)}</span><h3>${esc(a.title)}</h3><small>${esc(a.place||"")}</small></a>`).join("")}</div>`:""},
-  top:()=>{const x=[...DATA].filter(a=>+a.views>0).sort((a,b)=>b.views-a.views).slice(0,4);return x.length?hd("الأكثر قراءة","news")+grid(x):""},
+  top:()=>{const x=mostRead().slice(0,3);return x.length?hd("الأكثر قراءة","news")+grid(x)+`<div class="mrl"><a class="btn o" href="#most">قائمة الأكثر قراءة (أعلى 10) ‹</a></div>`:""},
   picks:()=>{const x=DATA.filter(a=>flag(a.pick)).slice(0,4);return x.length?hd("اختيارات هيئة التحرير","bookmark")+grid(x):""},
   main:()=>(DATA.length>4?`<h2 class="h">آخر الأخبار</h2><div id="hf">${feedH()}</div>`:"")+adSlot("mid"),
   more:()=>"",
@@ -420,7 +431,7 @@ article(id){
  const sv=saved().includes(String(a.id));
  const tags=String(a.tags||"").split(/[,،]/).map(x=>x.trim()).filter(Boolean);
  const rel=DATA.filter(x=>x.id!=a.id&&norm(x.section)===norm(a.section)).slice(0,3);
- return`<article class="art"><div id="rp" aria-hidden="true"></div><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='home'">رجوع</button></div><div class="th"><h1>${esc(a.title)}</h1><details class="am"><summary aria-label="خيارات المنشور">⋮</summary><button onclick="amc(this);bk('${esc(a.id)}')">${sv?"إلغاء حفظ المنشور":"حفظ المنشور"}</button><button onclick="amc(this);rpArt('${esc(a.id)}')">إبلاغ عن المنشور</button><button onclick="amc(this);pwToggle('${esc(a.id)}')">${(ls("pw")||[]).includes(String(a.id))?"إيقاف الإشعارات بهذا المنشور":"إشعارات بهذا المنشور"}</button><button onclick="amc(this);cp(location.href.split('#')[0]+'#a-${esc(a.id)}')">نسخ الرابط</button><button onclick="amc(this);navigator.share?nsh():shr()">مشاركة</button></details></div>${(setTimeout(()=>pwSeen(a.id)),"")}<div class="meta">${a.author?`<span>${a.acode?`<a href="#u-${esc(a.acode)}">${esc(a.author)}</a> <button class="ib" onclick="auFriend('${esc(a.acode)}')">+ صديق</button>`:esc(a.author)}</span>`:""}<span>${tm(a.date)}</span><span>${mins.toLocaleString("ar-EG")} دقائق قراءة</span><span id="vwc">${+a.views>0?ic("eye")+" "+(+a.views).toLocaleString("ar-EG"):""}</span></div>
+ return`<article class="art"><div id="rp" aria-hidden="true"></div><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='home'">رجوع</button></div><div class="th"><h1>${esc(a.title)}</h1><details class="am"><summary aria-label="خيارات المنشور">⋮</summary><button onclick="amc(this);bk('${esc(a.id)}')">${sv?"إلغاء حفظ المنشور":"حفظ المنشور"}</button><button onclick="amc(this);rpArt('${esc(a.id)}')">إبلاغ عن المنشور</button><button onclick="amc(this);pwToggle('${esc(a.id)}')">${(ls("pw")||[]).includes(String(a.id))?"إيقاف الإشعارات بهذا المنشور":"إشعارات بهذا المنشور"}</button><button onclick="amc(this);cp(location.href.split('#')[0]+'#a-${esc(a.id)}')">نسخ الرابط</button><button onclick="amc(this);navigator.share?nsh():shr()">مشاركة</button></details></div>${(setTimeout(()=>pwSeen(a.id)),"")}<div class="meta">${a.author?`<span>${a.acode?`<a href="#u-${esc(a.acode)}">${esc(a.author)}</a> <button class="ib" onclick="auFriend('${esc(a.acode)}')">+ صديق</button>`:esc(a.author)}</span>`:""}<span>${tm(a.date)}</span><span>${mins.toLocaleString("ar-EG")} دقائق قراءة</span>${USER&&USER.adm?`<span id="vwc">${+a.views>0?ic("eye")+" "+(+a.views).toLocaleString("ar-EG"):""}</span>`:""}</div>
  ${mbH(a)}${admBar(a)}
  ${img(a.img)?`<figure><img src="${th(a.img,1200)}" alt="${esc(a.title)}" fetchpriority="high" decoding="async"></figure>`:""}<div class="rich">${rich(a.body)}</div>
 ${tags.length?`<div class="chips">${tags.map(x=>`<a class="chip" href="#search" onclick="Q='${esc(x).replace(/'/g,"")}'">#${esc(x)}</a>`).join("")}</div>`:""}
@@ -528,7 +539,7 @@ const NAV0=[["home","الرئيسية","#home"],["news","أخبار صراوة",
 const soc=big=>[["fb",CFG.fb,"فيسبوك"],["wa",CFG.wa?"https://wa.me/"+String(CFG.wa).replace(/\D/g,""):"","واتساب"],["yt",CFG.yt,"يوتيوب"],["tg",CFG.tg,"تيليجرام"]].filter(x=>/^https:\/\//.test(x[1]||"")).map(([i,u,n])=>big?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${ic(i)} ${n}</a>`:`<a class="ib" href="${esc(u)}" target="_blank" rel="noopener" aria-label="${n}" title="${n}">${ic(i)}</a>`).join("");
 function pi(){const r=document.documentElement;$("#mn").innerHTML=ic("menu");$("#sb").innerHTML=ic("search");$("#up").innerHTML=ic("up");nBadge();uBtn()}
 function fsz(){return;const c=parseInt(getComputedStyle(document.documentElement).getPropertyValue("--fs"))||18;fs(c>=26?-8:4)}
-function crumbs(h){const H=["الرئيسية","#home"],T={notifications:"الإشعارات",saved:"المحفوظات",archive:"الأرشيف",submit:"أرسل مشاركتك",posts:"مشاركات الأعضاء",search:"بحث",sections:"كل الأقسام"};let c=[];
+function crumbs(h){const H=["الرئيسية","#home"],T={notifications:"الإشعارات",saved:"المحفوظات",archive:"الأرشيف",submit:"أرسل مشاركتك",posts:"مشاركات الأعضاء",most:"الأكثر قراءة",search:"بحث",sections:"كل الأقسام"};let c=[];
  if(/^s-\d+$/.test(h)&&SEC[+h.slice(2)])c=[H,[SEC[+h.slice(2)]]];
  else if(h.startsWith("a-")){const a=DATA.find(x=>String(x.id)===h.slice(2));
   if(a){const i=SEC.findIndex(x=>norm(x)===norm(a.section));c=[H].concat(i>=0?[[SEC[i],"#s-"+i]]:[],[[a.title]])}else c=[H,["خبر"]]}
@@ -569,7 +580,7 @@ let RXC={},RXALL={};
 const rr=()=>{KEEP=1;route();KEEP=0};
 const myrx=id=>(ls("rx")||{})[id]||"",rxT=o=>RX.reduce((s,r)=>s+(o.c[r[0]]||0),0);
 const isNew=a=>String(a.date).length>10&&Date.now()-new Date(a.date)<864e5,nwb=a=>isNew(a)?'<span class="nw">جديد</span>':"";
-const cst=a=>{const n=RXALL[a.id]||0,v=+a.views||0;return n||v?`<div class="cs">${n?`<span class="st">${ic("heart")} ${n.toLocaleString("ar-EG")}</span>`:""}${v?`<span class="st">${ic("eye")} ${v.toLocaleString("ar-EG")}</span>`:""}</div>`:""};
+const cst=a=>{const n=RXALL[a.id]||0,v=USER&&USER.adm?+a.views||0:0;return n||v?`<div class="cs">${n?`<span class="st">${ic("heart")} ${n.toLocaleString("ar-EG")}</span>`:""}${v?`<span class="st">${ic("eye")} ${v.toLocaleString("ar-EG")}</span>`:""}</div>`:""};
 function rxH(id){const o=RXC[id]||{c:{},n:0,s:0},t=rxT(o),m=myrx(id),mr=RX.find(r=>r[0]===m),top=RX.filter(r=>o.c[r[0]]).sort((a,b)=>o.c[b[0]]-o.c[a[0]]).slice(0,3),cm=flag(CFG.comments),i=esc(id),N=n=>n?`<b>${(+n).toLocaleString("ar-EG")}</b>`:"";
  return`<div class="rs"><span>${t?`<button class="rxw" onclick="whoRx('${i}')" aria-label="عرض المتفاعلين"><span class="em">${top.map(r=>r[1]).join("")}</span></button>`:'<span class="mu">كن أول من يتفاعل</span>'}</span></div><div id="who"></div><div class="ra"><div class="pw"><button class="rb${m?" on":""}" id="lk" aria-label="${mr?mr[2]:"أعجبني"}">${mr?`<span class="e">${mr[1]}</span>`:ic("like")}${N(t)}</button><div class="pk" id="pk" role="group" aria-label="اختر تفاعلك">${RX.map(r=>`<button onclick="react('${i}','${r[0]}')" title="${r[2]}" aria-label="${r[2]}">${r[1]}</button>`).join("")}</div></div>${cm?`<button class="rb" onclick="cmGo()" aria-label="تعليق">${ic("msg")}${N(o.n)}</button>`:""}<button class="rb" onclick="shr()" aria-label="مشاركة">${ic("share")}${N(o.s)}</button></div>`}
 function rxInit(){const b=$("#lk");if(!b)return;const w=b.parentNode,p=$("#pk"),id=$("#rx").dataset.id;let t,lp=0;const op=()=>p.classList.add("open"),cl=()=>p.classList.remove("open");
@@ -776,13 +787,14 @@ async function emGo(b){const f=b.closest(".emf"),q=c=>(f.querySelector(c)||{}).v
 let EMTOK="";
 async function emFin(tok,nm){const r=$("#ur"),j=await post({action:"authFire",idToken:tok,name:nm});
  if(j.token)return setU(j);
+ if(j.off==="deleted")return offShow(j.at);
  if(j.error==="unverified"){EMTOK=tok;const m="فعّل بريدك أولاً: افتح رابط التأكيد الذي أرسلناه إليك ثم سجّل الدخول.";r?stt(r,"er",esc(m)+' <span role="button" tabindex="0" style="cursor:pointer;text-decoration:underline" onclick="emSend()">إعادة إرسال الرابط</span>'):tst(m);return}
  const m=j.error||"تعذر تسجيل الدخول";r?stt(r,"er",esc(m)):tst(m)}
 async function emSend(){const r=$("#ur");r&&stt(r,"",WAIT);try{const j=await fapi("sendOobCode",{requestType:"VERIFY_EMAIL",idToken:EMTOK});if(j.error)throw 0;r&&stt(r,"ok","أرسلنا رابط التأكيد إلى بريدك، راجع الرسائل المزعجة أيضاً")}catch(x){r&&stt(r,"er","تعذر إرسال الرابط، حاول بعد قليل")}}
 async function emRst(b){const f=b.closest(".emf"),e=((f.querySelector(".eme")||{}).value||"").trim(),r=$("#ur");
  if(!e){r&&stt(r,"er","اكتب بريدك أولاً ثم اضغط «نسيت كلمة السر»");return}
  r&&stt(r,"",WAIT);try{const j=await fapi("sendOobCode",{requestType:"PASSWORD_RESET",email:e});if(j.error)throw 0;r&&stt(r,"ok","أرسلنا رابط تغيير كلمة السر إلى بريدك، راجع الرسائل المزعجة أيضاً")}catch(x){r&&stt(r,"er","تعذر إرسال الرابط، تأكد من صحة البريد")}}
-async function uAuth(p){const r=$("#ur");r&&stt(r,"",WAIT);const j=await post(p);if(j.token)setU(j);else{const m=j.error||"تعذر تسجيل الدخول";r?stt(r,"er",esc(m)):tst(m)}}
+async function uAuth(p){const r=$("#ur");r&&stt(r,"",WAIT);const j=await post(p);if(j.token)setU(j);else if(j.off==="deleted")offShow(j.at);else{const m=j.error||"تعذر تسجيل الدخول";r?stt(r,"er",esc(m)):tst(m)}}
 /* ===== الأصدقاء والإشارات والإشعارات ===== */
 const frApi=d=>chApi({action:"friends",...d});
 let MNL=[];
@@ -1148,13 +1160,18 @@ function setOff(v){if(v===OFF)return;OFF=v;offUI();tst(v?"لا يوجد اتصا
 addEventListener("offline",()=>setOff(true));addEventListener("online",()=>setOff(false));
 let LOADED=0,SIG=ls("v")||"";
 const skel=()=>'<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
-let TKI=0,TKT;function tick(){const br=DATA.filter(a=>flag(a.breaking)||norm(a.section)===norm(SEC[1])),L=(br.length?br:DATA).slice(0,5);clearInterval(TKT);const show=()=>{const a=L[TKI++%L.length];$("#tk").innerHTML=a?`<b class="tl">${br.length?"عاجل":"جديد"}</b><a href="#a-${esc(a.id)}">${esc(a.title)}</a>`:"مرحباً بكم"};show();if(L.length>1)TKT=setInterval(show,4500)}
+/* ترتيب المقالات: الأحدث أولاً (والتاريخ غير المقروء يأتي آخراً، وعند التساوي الرقم الأكبر أولاً) */
+function dSort(L){return L.sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0)||(+b.id||0)-(+a.id||0))}
+/* العاجل يظهر 12 ساعة فقط من وقت نشر المقال */
+const BRK_MS=12*36e5,isBrk=a=>{const d=Date.parse(a.date);return(flag(a.breaking)||norm(a.section)===norm(SEC[1]))&&d>0&&Date.now()-d<BRK_MS};
+setInterval(()=>{if(!document.hidden)tick()},6e5);
+let TKI=0,TKT;function tick(){const br=DATA.filter(isBrk),L=(br.length?br:DATA).slice(0,5);clearInterval(TKT);const show=()=>{const a=L[TKI++%L.length];$("#tk").innerHTML=a?`<b class="tl">${br.length?"عاجل":"جديد"}</b><a href="#a-${esc(a.id)}">${esc(a.title)}</a>`:"مرحباً بكم"};show();if(L.length>1)TKT=setInterval(show,4500)}
 function paint(note){tick();route();if(note)app.insertAdjacentHTML("afterbegin",`<div class="note">${note}</div>`)}
 async function sync(){
  if(!API_URL){DATA=SAMPLE;LOADED=1;return paint("لم يُضبط رابط الشيت بعد، تُعرض بيانات تجريبية.")}
  try{const rs=await fetch(API_URL+"?type=boot"+TQ()),st=!!rs.headers.get("x-sr-offline");setOff(st);const j=await rs.json();if(!Array.isArray(j.arts))throw 0;if(!st)ls("ct",new Date().toISOString());offUI();
   if(LOADED&&j.v===SIG)return;
-  j.arts.sort((a,b)=>new Date(b.date)-new Date(a.date));if(j.locked&&USER){uOut(1);return}LOCKED=!!j.locked;DATA=j.arts;SIG=j.v;LOADED=1;if(LOCKED)lrm("cache");else ls("cache",DATA);ls("v",j.v);nCheck();
+  dSort(j.arts);if(j.locked&&USER){uOut(1);return}LOCKED=!!j.locked;DATA=j.arts;SIG=j.v;LOADED=1;if(LOCKED)lrm("cache");else ls("cache",DATA);ls("v",j.v);nCheck();
   if(j.cfg&&!j.cfg.error){ls("cfg",j.cfg);applyCfg(j.cfg)}else paint()}
  catch(e){if(!LOADED){DATA=SAMPLE;LOADED=1;paint("تعذر الاتصال بالشيت، تُعرض بيانات تجريبية.")}else setOff(true)}}
 async function refresh(){if(!API_URL||document.hidden||location.hash==="#submit")return;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
@@ -1194,6 +1211,10 @@ setInterval(fbCt,60000);setTimeout(()=>{fbTabs();fbCt()},400);
 function fbCompose(){if(!USER||USER.adm)return"";const f=esc(String(USER.name||"").split(" ")[0]);
  return`<div class="cmp"><div class="cmr sbc"><span class="av sbav">${avH(USER)}</span><a class="cmi sbt" href="#submit"><span class="sbx">شاركنا خبراً أو مناسبة يا ${f}</span><span class="sbi" aria-hidden="true">${ic("send")}</span></a></div></div>`}
 {const o=view.home;view.home=function(){return fbCompose()+o.apply(this,arguments)}}
+/* ===== الأكثر قراءة: ترتيب بعدد القراءات (العدد نفسه يظهر لفريق الإدارة فقط) ===== */
+const mostRead=()=>DATA.filter(a=>+a.views>0).sort((a,b)=>(+b.views)-(+a.views));
+view.most=()=>{const L=mostRead().slice(0,10),adm=USER&&USER.adm;
+ return`<h1>${ic("news")} الأكثر قراءة</h1><p class="mu">أكثر ${L.length>1?L.length.toLocaleString("ar-EG")+" مقالات":"المقالات"} قراءة في المجلة.</p>${L.length?`<ol class="mrk">${L.map((a,i)=>`<li><a href="#a-${esc(a.id)}"><span class="mrn">${(i+1).toLocaleString("ar-EG")}</span>${img(a.img)?`<img src="${th(a.img,300)}" alt="" loading="lazy" decoding="async">`:""}<span class="mrt"><b>${esc(a.title)}</b><small>${esc(a.section)} • ${tm(a.date)}${adm?` • ${ic("eye")} ${(+a.views).toLocaleString("ar-EG")}`:""}</small></span></a></li>`).join("")}</ol>`:'<p class="mu">لا توجد بيانات قراءة بعد.</p>'}`};
 /* ===== تبويب «مشاركات الأعضاء» ===== */
 const mbH=a=>{const m=a.member;if(!m||typeof m!=="object"||!m.n)return"";return`<div class="mbg" role="note"><span class="mbi">${ic("user")}</span><small>مشاركة من العضو</small><span class="av">${avH({av:m.av,name:m.n})}</span>${m.c?`<a href="#u-${esc(m.c)}">${esc(m.n)}</a>`:`<b>${esc(m.n)}</b>`}</div>`};
 let PUBP=null,PUBT=0;
@@ -1241,7 +1262,7 @@ view.settings=()=>{if(!USER)return"";
  const p=b.querySelector("p");if(p){p.className="cva";v.append(p)}}}
 
 addEventListener("hashchange",()=>{dr(0);route()});
-pi();uInit();{const c=ls("cache");if(c&&c.length){DATA=c;LOADED=1}}applyCfg(ls("cfg")||{});sync();rxAll();nInit();offUI();if(OFF)setTimeout(()=>tst("لا يوجد اتصال، يتم عرض آخر محتوى محفوظ",4500),700);
+pi();uInit();{const c=ls("cache");if(c&&c.length){DATA=dSort(c);LOADED=1}}applyCfg(ls("cfg")||{});sync();rxAll();nInit();offUI();if(OFF)setTimeout(()=>tst("لا يوجد اتصال، يتم عرض آخر محتوى محفوظ",4500),700);
 setInterval(refresh,60000);addEventListener("online",refresh);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 /* ===== PWA: التثبيت وملف الخدمة ===== */
 let dp;const ib=()=>$("#inst"),isApp=()=>matchMedia("(display-mode:standalone)").matches||navigator.standalone;
@@ -1274,6 +1295,21 @@ document.addEventListener("click",e=>{const a=e.target.closest("a[href^='#']");i
 {const o=uMenu;uMenu=function(){const r=o.apply(this,arguments);ovQ();return r}}
 {const o=uMenuX;uMenuX=function(){const r=o.apply(this,arguments);ovQ();return r}}
 document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details.am"))ovQ()},true);
+
+/* ===== حساب حذفته الإدارة: تنبيه عند محاولة الدخول + مراسلة الإدارة وقراءة ردها ===== */
+let OFFAT="",OFFB=0;
+function offShow(at){OFFAT=at||"";const s=soc(1);
+ sheet(`<div class="shh"><b>الحساب محذوف</b><button class="ib" onclick="shx()" aria-label="إغلاق">✕</button></div><div class="offb"><div class="offi" aria-hidden="true">🚫</div><h3>تم حذف حسابك</h3><p class="mu">حذفت إدارة المجلة هذا الحساب، لذلك لا يمكنك تسجيل الدخول به. إذا كنت تظن أن هذا خطأ أو تريد استرجاع حسابك، راسل الإدارة من هنا وسنرد عليك.</p></div>
+ <div class="offm" id="offm" aria-live="polite"></div>
+ ${OFFAT?`<textarea id="offt" rows="3" maxlength="1000" placeholder="اكتب رسالتك للإدارة..."></textarea><div id="offr"></div><button class="btn g offs" onclick="offSend()">${ic("send")} إرسال للإدارة</button><p class="mu offn">لمعرفة رد الإدارة لاحقًا، حاول تسجيل الدخول مرة أخرى بنفس الطريقة وستظهر لك المحادثة هنا.</p>`:""}
+ ${s?`<p class="mu">أو تواصل معنا عبر:</p>${s}`:""}`);
+ if(OFFAT)offLoad()}
+const offDraw=L=>{const b=$("#offm");if(!b)return;b.innerHTML=L.length?L.map(x=>{const me=x.from==="member";return`<div class="om${me?" me":""}"><small>${me?"أنت":"إدارة المجلة"} • ${tm(x.date)}</small><div>${esc(String(x.text).replace(/^🔒 \[من حساب محذوف\] /,""))}</div></div>`}).join(""):"";b.scrollTop=b.scrollHeight};
+function offErr(j){const r=$("#offr");if(j.back){shx();tst(j.error);setTimeout(ul,300);return}r&&stt(r,"er",esc(j.error||"تعذر الاتصال، حاول مرة أخرى"))}
+async function offLoad(){const j=await post({action:"appeal",at:OFFAT,op:"list"});if(j.list)offDraw(j.list);else if(j.back)offErr(j)}
+async function offSend(){const x=$("#offt"),r=$("#offr"),text=x?x.value.trim():"";if(OFFB)return;if(!text){stt(r,"er","اكتب رسالتك أولاً");return}
+ OFFB=1;stt(r,"",WAIT);let j;try{j=await post({action:"appeal",at:OFFAT,op:"send",text})}finally{OFFB=0}
+ if(j&&j.ok){x.value="";offDraw(j.list||[]);stt($("#offr"),"ok","وصلت رسالتك للإدارة، وسنرد عليك في أقرب وقت.")}else offErr(j||{})}
 </script>
 </body>
 </html>
