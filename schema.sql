@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS "الأعضاء" (
   priv,                                -- خصوصية الحقول JSON: { email, birth, age, fb, gl, last, bio } = me | friends | all
   avc,                                 -- الصورة التي رفعها العضو (فارغة = صورة حسابه)
   avp,                                 -- صورة حسابه الأصلية من جوجل/فيسبوك (للاستعادة)
+  delat,                               -- موعد المسح النهائي (ISO) بعد 30 يومًا من حذف العضو لحسابه؛ فارغ = لا مسح مجدول. تُضاف تلقائيًا
   code     TEXT UNIQUE                 -- 5-char code, NULL until ensureCodes_ assigns it
 );
 
