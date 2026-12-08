@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS "الأعضاء" (
   priv,                                -- خصوصية الحقول JSON: { email, birth, age, fb, gl, last, bio } = me | friends | all
   avc,                                 -- الصورة التي رفعها العضو (فارغة = صورة حسابه)
   avp,                                 -- صورة حسابه الأصلية من جوجل/فيسبوك (للاستعادة)
+  phone,                               -- رقم الهاتف المؤكَّد (تُضاف تلقائياً في قاعدة قائمة)
+  emv,                                 -- '1' = البريد مؤكَّد (تُضاف تلقائياً في قاعدة قائمة)
   delat,                               -- موعد المسح النهائي (ISO) بعد 30 يومًا من حذف العضو لحسابه؛ فارغ = لا مسح مجدول. تُضاف تلقائيًا
   code     TEXT UNIQUE                 -- 5-char code, NULL until ensureCodes_ assigns it
 );
@@ -167,3 +169,8 @@ CREATE TABLE IF NOT EXISTS "طلبات المراسلة" (
 -- الإيقاف من لوحة التحكم: «الربط والنشر» → صلاحيات الأعضاء (cfg.mediaChat / cfg.mediaPosts).
 CREATE TABLE IF NOT EXISTS media (k TEXT PRIMARY KEY, data TEXT NOT NULL, created TEXT);
 CREATE TABLE IF NOT EXISTS media_v (k TEXT NOT NULL, n INTEGER NOT NULL, size INTEGER, data TEXT NOT NULL, created TEXT, PRIMARY KEY(k, n));
+
+-- الهويات المربوطة: بريد أو هاتف أُضيف بعد التأكيد لحساب قائم فيدخل به العضو إلى نفس الحساب (يُنشأ تلقائياً عند أول استخدام).
+-- ext = معرّف دخول فايرباس (e_<localId>) ، member = uid الحساب الأصلي ، kind = email | phone
+CREATE TABLE IF NOT EXISTS "الهويات" (ext TEXT PRIMARY KEY, member TEXT NOT NULL, kind TEXT, date TEXT);
+CREATE INDEX IF NOT EXISTS idx_ident_member ON "الهويات"(member);
