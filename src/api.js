@@ -88,10 +88,59 @@ async function sig_(env, s) {
 async function mkTok_(env, uid) { const b = b64ws(enc.encode(JSON.stringify({ u: uid, e: Date.now() + 30 * 864e5 }))); return 'm.' + b + '.' + await sig_(env, b); }
 function safeEq(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
+
+/* ============ القيود المؤقتة على الأعضاء (عمود rs) والصلاحيات الدقيقة للإدارة ============ */
+const RS_KINDS_ = { site: 'الموقع كله', msg: 'المراسلة بين الأعضاء', comment: 'التعليق', post: 'إرسال المشاركات', react: 'التفاعل والإعجاب', media: 'رفع الصور والفيديو', adm: 'مراسلة الإدارة' };
+const RS_BASE_ = { site: 'حسابك محظور', msg: 'تم إيقاف المراسلة لحسابك', comment: 'تم إيقاف التعليق لحسابك', post: 'تم إيقاف إرسال المشاركات لحسابك', react: 'تم إيقاف التفاعل لحسابك', media: 'تم إيقاف رفع الصور والفيديو لحسابك', adm: 'تم إيقاف مراسلة الإدارة لحسابك' };
+/* rs = JSON { النوع: { u: وقت الانتهاء ISO (فارغ = حتى يرفعه المشرف), r: السبب } } — المنتهي يُهمل تلقائيًا عند القراءة فيعود الحساب طبيعيًا بلا مهمة مجدولة */
+function rsParse_(v) {
+  let o = {}; try { o = JSON.parse(v || '{}') || {}; } catch (e) {}
+  const now = Date.now(), a = {};
+  for (const k of Object.keys(RS_KINDS_)) { const x = o[k]; if (x && typeof x === 'object' && (!x.u || Date.parse(x.u) > now)) a[k] = { u: x.u || '', r: String(x.r || '').slice(0, 200) }; }
+  return a;
+}
+const fmtDt_ = iso => { try { return new Date(iso).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return String(iso); } };
+const rsMsg_ = (m, k) => { const x = m && m.rs && m.rs[k]; return x ? RS_BASE_[k] + (x.u ? ' حتى ' + fmtDt_(x.u) : ' حتى إشعار آخر') + (x.r ? ' — السبب: ' + x.r : '') : ''; };
+const rsErr_ = (m, k, code) => (m && m.rs && m.rs[k]) ? J({ error: rsMsg_(m, k), rs: k }, code || 200) : null;
+async function rsSet_(env, uid, patch) {
+  await ensureMemCols_(env);
+  const x = await one(env, 'SELECT rs FROM "الأعضاء" WHERE uid = ?', String(uid)), cur = rsParse_(x && x.rs);
+  for (const k of Object.keys(patch)) { if (patch[k]) cur[k] = patch[k]; else delete cur[k]; }
+  await run(env, 'UPDATE "الأعضاء" SET rs = ? WHERE uid = ?', JSON.stringify(cur), String(uid));
+  return cur;
+}
+
+/* مجموعات الصلاحيات: المجموعة ← الإجراءات التي تفتحها. المالك يملك الكل دائمًا. */
+const PGRP_ = {
+  arts: ['saveArticle', 'upload'], pub: ['delArticle'],
+  coms: ['comList', 'comDel', 'comSet', 'comReply', 'replyComment', 'setStatus', 'delRow'],
+  subs: ['setStatus', 'subEdit', 'delRow'],
+  notice: ['sendNotice', 'delNotice'], fb: ['fbPost'], stats: ['stats'],
+  mview: ['members', 'memInfo'], memail: [], mban: ['memBan', 'memRestrict', 'memUnrestrict'],
+  msgs: ['msgThreads', 'msgThread', 'msgReply'], ads: ['saveConfig', 'upload']
+};
+const PDEF_ = {
+  chief: ['arts', 'pub', 'coms', 'subs', 'notice', 'fb', 'stats', 'mview', 'memail', 'mban', 'msgs'],
+  editor: ['arts'],
+  moderator: ['coms', 'subs', 'mview', 'mban', 'msgs'],
+  ads: ['ads']
+};
+const has_ = (me, g) => !me.ps || me.ps.has(g);
+/* null = المالك (كل شيء). غير ذلك Set: صلاحيات الدور (من الإعدادات أو الافتراضي) + إضافات/سحب خاص بالشخص */
+async function perms_(env, me) {
+  if (me.role === 'owner') return null;
+  let base = PDEF_[me.role] || [];
+  try { const o = JSON.parse(await kget(env, 'perm_cfg') || '{}'); if (o && Array.isArray(o[me.role])) base = o[me.role].filter(g => Object.hasOwn(PGRP_, g)); } catch (e) {}
+  const s = new Set(base);
+  if (me.k) { try { const o = JSON.parse(await kget(env, 'up_' + me.k) || '{}') || {}; (o.g || []).forEach(g => Object.hasOwn(PGRP_, g) && s.add(g)); (o.d || []).forEach(g => s.delete(g)); } catch (e) {} }
+  return s;
+}
+
 /* ---- الأعضاء والجلسات ---- */
 async function mem_(env, uid) {
   const x = await one(env, 'SELECT * FROM "الأعضاء" WHERE uid = ?', String(uid));
-  return x ? { row: x._rowid + 1, uid: x.uid, name: x.name == null ? '' : x.name, email: x.email == null ? '' : x.email, avatar: x.avatar == null ? '' : x.avatar, role: x.role || 'member', status: x.status || 'نشط', last: x.last == null ? '' : x.last, delat: x.delat == null ? '' : String(x.delat) } : null;
+  const rs = x ? rsParse_(x.rs) : {};
+  return x ? { row: x._rowid + 1, uid: x.uid, name: x.name == null ? '' : x.name, email: x.email == null ? '' : x.email, avatar: x.avatar == null ? '' : x.avatar, role: x.role || 'member', status: (rs.site && x.status !== 'محذوف') ? 'محظور' : (x.status || 'نشط'), rs, last: x.last == null ? '' : x.last, delat: x.delat == null ? '' : String(x.delat) } : null;
 }
 /* آخر ظهور: يُحدَّث عند نشاط العضو، مرة كل دقيقتين كحد أقصى لتقليل الكتابة */
 async function touch_(env, m) {
@@ -244,6 +293,7 @@ async function react_(env, p) {
   const A = (await cfg_(env)).auth || {}, ac = await actor_(env, p.token), id = String(p.ref || '').slice(0, 20), k = String(p.text || '');
   if (p.token && !ac) return J({ error: 'expired' });
   if (ac && ac.status === 'محظور') return J({ error: 'حسابك محظور' });
+  { const e = rsErr_(ac, 'react'); if (e) return e; }
   if (!ac) return J({ error: 'سجّل الدخول أولاً للتعبير بإعجابك' });
   const dv = ac ? await uh_(ac.uid) : String(p.contact || '').slice(0, 64);
   if (!id || !dv || (k !== 'none' && RXK.indexOf(k) < 0)) return J({ error: 'bad request' });
@@ -302,6 +352,7 @@ async function doPost(env, request) {
     if (p.token) {
       mem = await actor_(env, p.token); if (!mem) return J({ error: 'expired' });
       if (mem.status === 'محظور') return J({ error: 'حسابك محظور من التعليق' });
+      { const e = rsErr_(mem, 'comment'); if (e) return e; }
       p.name = mem.name; p.contact = mem.email || mem.uid;
     } else return J({ error: 'سجّل الدخول أولاً للتعليق' });
   }
@@ -311,6 +362,7 @@ async function doPost(env, request) {
     const pm = await memOf_(env, p.token);
     if (!pm) return J({ error: 'سجّل الدخول أولاً لإرسال مشاركة' });
     if (pm.status === 'محظور') return J({ error: 'حسابك محظور' });
+    { const e = rsErr_(pm, 'post'); if (e) return e; }
     const ttl = String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), body = String(p.text || '').trim();
     if (!ttl || !body) return J({ error: 'يرجى استكمال الحقول المطلوبة' });
     pu = await uh_(pm.uid); p.name = pm.name; p.contact = pm.email || pm.phone || pm.uid; p.text = ttl + '\n\n' + body;
@@ -322,6 +374,7 @@ async function doPost(env, request) {
     const mm = await memOf_(env, p.token);
     if (!mm) return J({ error: 'سجّل الدخول لإرفاق صور أو فيديو' });
     if (mm.status === 'محظور') return J({ error: 'حسابك محظور' });
+    { const e = rsErr_(mm, 'media'); if (e) return e; }
     const mr = await mediaKeys_(env, p.media, 'mediaPosts', 4); if (mr.err) return J({ error: mr.err });
     mk = mr.list;
   }
@@ -470,7 +523,7 @@ async function run_(env, p) {
   if (String(p.token).slice(0, 2) === 'm.') {
     const m = await memOf_(env, p.token);
     if (!m || m.status === 'محظور') return J({ error: 'expired' });
-    me = { u: m.uid, role: m.role, name: m.name };
+    me = { u: m.uid, role: m.role, name: m.name, k: 'm_' + m.uid };
   } else {
     const s = await kget(env, 't_' + p.token);
     if (!s) return J({ error: 'expired' });
@@ -481,10 +534,16 @@ async function run_(env, p) {
       me.role = r.role;
     }
   }
-  const allow = Object.hasOwn(ROLES, me.role) ? ROLES[me.role] : [];
-  if (allow[0] !== '*' && allow.indexOf(p.action) < 0) return J({ error: 'ليست لديك صلاحية لهذا الإجراء' });
-  if (['getAll', 'ver', 'stats', 'comList', 'members', 'msgThreads', 'msgThread'].indexOf(p.action) < 0) await log_(env, me.u, p.action, p.id || (p.a && p.a.id) || p.sheet || p.u || '');
-  const HS = [statsH_, settingsH_, articlesH_, commentsH_, membersH_, staffH_, fbH_, noticeH_, msgH_];
+  if (!me.k) me.k = 'a_' + String(me.u).toLowerCase();
+  const NOPE = J({ error: 'ليست لديك صلاحية لهذا الإجراء' });
+  if (!Object.hasOwn(ROLES, me.role)) return NOPE;
+  me.ps = await perms_(env, me);   /* null = المالك */
+  if (me.ps) {
+    if (p.action !== 'getAll' && p.action !== 'ver' && ![...me.ps].some(g => PGRP_[g].indexOf(p.action) >= 0)) return NOPE;
+    if ((p.action === 'setStatus' || p.action === 'delRow') && !me.ps.has(p.sheet === 'التعليقات' ? 'coms' : 'subs')) return NOPE;
+  }
+  if (['getAll', 'ver', 'stats', 'comList', 'members', 'msgThreads', 'msgThread'].indexOf(p.action) < 0) await log_(env, me.u, p.action, p.id || (p.a && p.a.id) || p.sheet || p.u || (p.uid ? p.uid + (p.kind ? ' ' + p.kind : '') : '') || '');
+  const HS = [statsH_, settingsH_, articlesH_, commentsH_, membersH_, staffH_, fbH_, noticeH_, msgH_, permH_];
   for (const h of HS) { const r = await h(env, p, me); if (r) return r; }
   return J({ error: 'unknown action' });
 }
@@ -499,11 +558,12 @@ async function settingsH_(env, p, me) {
   switch (p.action) {
     case 'ver': return J({ v: await aver_(env) });
     case 'getAll': {
-      const r = me.role, o = { role: r, name: me.name, v: await aver_(env) };
-      if (r === 'owner' || r === 'ads') o.cfg = await cfg_(env);
-      if (['owner', 'chief', 'editor'].indexOf(r) >= 0) o.arts = (await all(env, 'SELECT * FROM "المقالات" ORDER BY _rowid')).map(obj_);
-      if (['owner', 'chief', 'moderator'].indexOf(r) >= 0) { o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend', 'art'])); o.coms = await withRow_(env, 'التعليقات', COMC); }
-      if (r === 'owner' || r === 'chief') {
+      const r = me.role, ps = me.ps, has = g => !ps || ps.has(g), o = { role: r, name: me.name, v: await aver_(env), perms: ps ? [...ps] : ['*'] };
+      if (has('ads')) o.cfg = await cfg_(env);
+      if (has('arts') || has('pub')) o.arts = (await all(env, 'SELECT * FROM "المقالات" ORDER BY _rowid')).map(obj_);
+      if (has('subs')) o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend', 'art']));
+      if (has('coms')) o.coms = await withRow_(env, 'التعليقات', COMC);
+      if (has('stats')) {
         o.stats = {
           pub: await cnt_(env, `SELECT COUNT(*) AS n FROM "المقالات" WHERE status = 'منشور'`),
           draft: await cnt_(env, `SELECT COUNT(*) AS n FROM "المقالات" WHERE status IS NOT 'منشور'`),
@@ -513,10 +573,10 @@ async function settingsH_(env, p, me) {
           votes: await cnt_(env, 'SELECT COUNT(*) AS n FROM "الاستطلاع"'),
           clicks: await cnt_(env, `SELECT COUNT(*) AS n FROM "الأحداث" WHERE type = 'نقرة إعلان'`)
         };
-        o.notices = (await all(env, 'SELECT * FROM "إشعارات الإدارة" ORDER BY _rowid DESC')).map(x => ({ id: S_(x.id), date: S_(x.date), title: S_(x.title), body: S_(x.body), link: S_(x.link) }));
-        o.fbp = await fbDone_(env); o.fb = await fbInfo_(env, false);
       }
-      if (r === 'owner') {
+      if (has('notice')) o.notices = (await all(env, 'SELECT * FROM "إشعارات الإدارة" ORDER BY _rowid DESC')).map(x => ({ id: S_(x.id), date: S_(x.date), title: S_(x.title), body: S_(x.body), link: S_(x.link) }));
+      if (has('fb')) { o.fbp = await fbDone_(env); o.fb = await fbInfo_(env, false); }
+      if (!ps) {
         o.log = (await all(env, 'SELECT date, user, action, ref FROM "السجل" ORDER BY _rowid DESC LIMIT 100')).map(x => [S_(x.date), S_(x.user), S_(x.action), x.ref == null ? '' : x.ref]);
         o.users = (await all(env, 'SELECT * FROM "المستخدمين" ORDER BY _rowid')).map(x => ({ u: S_(x.username), role: S_(x.role), active: S_(x.active), name: S_(x.name) }));
       }
@@ -525,7 +585,7 @@ async function settingsH_(env, p, me) {
     case 'saveConfig': {
       if (!p.cfg || typeof p.cfg !== 'object') return J({ error: 'bad request' });
       let c = p.cfg;
-      if (me.role === 'ads') { c = await cfg_(env); c.ads = p.cfg.ads; }
+      if (me.role !== 'owner') { c = await cfg_(env); c.ads = p.cfg.ads; }
       await kset(env, 'cfg', JSON.stringify(c), 0);
       return J({ ok: 1 });
     }
@@ -581,11 +641,11 @@ async function articlesH_(env, p, me) {
       const a = p.a; if (!a || typeof a !== 'object') return J({ error: 'bad request' });
       a.updated = new Date().toISOString();
       if (a.date && String(a.date).length > 10) { const dd = new Date(a.date); if (!isNaN(dd)) a.date = dd.toISOString(); }
-      if (me.role === 'editor') { a.status = 'مسودة'; a.breaking = ''; a.pick = ''; }
+      if (!has_(me, 'pub')) { a.status = 'مسودة'; a.breaking = ''; a.pick = ''; }
       /* الشارة تُبنى في الخادم من رقم المشاركة (mref) فقط، ولا تُقبل من النموذج مباشرة */
       await ensureArtCol_(env);
       let mref = null; delete a.member;
-      if ('mref' in a && (me.role === 'owner' || me.role === 'chief')) {
+      if ('mref' in a && has_(me, 'pub')) {
         mref = S_(a.mref).slice(0, 40);
         if (mref) { const m = await subMember_(env, mref); if (!m) return J({ error: 'المشاركة غير موجودة أو ليست من عضو مسجّل' }); a.member = m; }
         else a.member = '';
@@ -593,7 +653,7 @@ async function articlesH_(env, p, me) {
       delete a.mref;
       const cols = KEYS.filter(k => k !== 'id' && k !== 'views' && k in a);   /* views يُدار بالعدّ فقط، فلا يُكتب من نموذج التحرير */
       const setList = cols.map(k => `"${k}" = excluded."${k}"`).join(', ');
-      const onConf = setList ? ` ON CONFLICT(id) DO UPDATE SET ${setList}${me.role === 'editor' ? ` WHERE "المقالات".status IS NOT 'منشور'` : ''}` : ' ON CONFLICT(id) DO NOTHING';
+      const onConf = setList ? ` ON CONFLICT(id) DO UPDATE SET ${setList}${!has_(me, 'pub') ? ` WHERE "المقالات".status IS NOT 'منشور'` : ''}` : ' ON CONFLICT(id) DO NOTHING';
       const names = ['id'].concat(cols), vals = cols.map(k => artVal_(a[k]));
       if (!a.id) {
         /* id جديد = max+1 في عبارة واحدة، وإعادة المحاولة إذا تسابق طلبان (UNIQUE) */
@@ -607,7 +667,7 @@ async function articlesH_(env, p, me) {
         return J({ error: 'server error' }, 500);
       }
       const res = await run(env, `INSERT INTO "المقالات"(${names.map(n => `"${n}"`).join(', ')}) VALUES(${names.map(() => '?').join(', ')})${onConf}`, a.id, ...vals);
-      if (me.role === 'editor' && !(res.meta && res.meta.changes)) return J({ error: 'لا يمكنك تعديل مقال منشور' });
+      if (!has_(me, 'pub') && !(res.meta && res.meta.changes)) return J({ error: 'لا يمكنك تعديل مقال منشور' });
       await linkSub_(env, mref, a.id);
       return J({ ok: 1, id: a.id });
     }
@@ -721,8 +781,8 @@ async function membersH_(env, p, me) {
       (await all(env, 'SELECT device, COUNT(*) AS n FROM "التفاعلات" GROUP BY device')).forEach(r => { rc[r.device] = r.n; });
       const list = [];
       for (const m of await all(env, 'SELECT * FROM "الأعضاء" ORDER BY _rowid DESC')) {
-        const h = await uh_(m.uid);
-        list.push({ uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: me.role === 'moderator' ? '' : (S_(m.email) || S_(m.phone)), av: S_(m.avatar), role: m.role || 'member', st: m.status || 'نشط', da: S_(m.delat), created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
+        const h = await uh_(m.uid), rsM = rsParse_(m.rs);
+        list.push({ rs: rsM, uid: m.uid, code: S_(m.code), prov: S_(m.provider), name: S_(m.name), email: !has_(me, 'memail') ? '' : (S_(m.email) || S_(m.phone)), av: S_(m.avatar), role: m.role || 'member', st: (rsM.site && m.status !== 'محذوف') ? 'محظور' : (m.status || 'نشط'), da: S_(m.delat), created: S_(m.created), last: S_(m.last), n: cc[h] || 0, rx: rc[h] || 0 });
       }
       return J({ list });
     }
@@ -740,8 +800,23 @@ async function membersH_(env, p, me) {
       if (m.status === 'محذوف' && m.name === 'محذوف' && !m.delat) return J({ error: 'الحساب مُسح نهائيًا ولا يمكن استعادته' });
       await ensureMemCols_(env);
       await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', p.ban ? 'محظور' : 'نشط', '', m.uid);
+      if (!p.ban) await rsSet_(env, m.uid, { site: null });
       if (m.status === 'محذوف') await refreshNames_(env, m.uid);
       return J({ ok: 1 });
+    }
+    case 'memRestrict': case 'memUnrestrict': {
+      const k = String(p.kind || ''); if (!Object.hasOwn(RS_KINDS_, k)) return J({ error: 'bad request' });
+      const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
+      if (m.role === 'owner' || (m.role !== 'member' && me.role !== 'owner')) return J({ error: 'لا يمكن تقييد عضو من فريق الإدارة' });
+      if (m.status === 'محذوف') return J({ error: 'الحساب موقوف أو محذوف' });
+      await ensureMemCols_(env);
+      if (p.action === 'memUnrestrict') {
+        if (k === 'site') await run(env, `UPDATE "الأعضاء" SET status = 'نشط', delat = '' WHERE uid = ? AND status = 'محظور'`, m.uid);
+        return J({ ok: 1, rs: await rsSet_(env, m.uid, { [k]: null }) });
+      }
+      const h = Math.max(0, Math.min(24 * 365, Math.floor(+p.hours || 0))), reason = String(p.reason || '').trim().slice(0, 200);
+      if (k === 'site' && !h) { await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', 'محظور', '', m.uid); return J({ ok: 1, rs: await rsSet_(env, m.uid, { site: null }) }); }
+      return J({ ok: 1, rs: await rsSet_(env, m.uid, { [k]: { u: h ? new Date(Date.now() + h * 36e5).toISOString() : '', r: reason } }) });
     }
     case 'memRole': {
       const m = await mem_(env, p.uid); if (!m || ['member'].concat(STAFF_).indexOf(p.role) < 0) return J({ error: 'bad request' });
@@ -755,6 +830,35 @@ async function membersH_(env, p, me) {
       /* حذف ناعم: يُوقَف الحساب فقط (الحالة «محذوف») وتبقى مشاركاته ورسائله وتعليقاته وتفاعلاته كما هي */
       await run(env, 'UPDATE "الأعضاء" SET status = ? WHERE uid = ?', 'محذوف', m.uid);
       await refreshNames_(env, m.uid);
+      return J({ ok: 1 });
+    }
+  }
+}
+
+/* ============ صلاحيات الأدوار والصلاحيات الخاصة بالأشخاص (للمالك فقط) ============ */
+const ovKey_ = p => 'up_' + (p.kind === 'a' ? 'a_' + String(p.u || '').toLowerCase() : 'm_' + String(p.u || '')).slice(0, 90);
+const pgf_ = a => (Array.isArray(a) ? a : []).filter(g => Object.hasOwn(PGRP_, g));
+async function permH_(env, p, me) {
+  if (['permGet', 'permSave', 'ovGet', 'ovSave'].indexOf(p.action) < 0) return;
+  if (me.role !== 'owner') return J({ error: 'للمالك فقط' });
+  switch (p.action) {
+    case 'permGet': {
+      let sv = {}; try { sv = JSON.parse(await kget(env, 'perm_cfg') || '{}') || {}; } catch (e) {}
+      const o = {}; for (const r of Object.keys(PDEF_)) o[r] = Array.isArray(sv[r]) ? pgf_(sv[r]) : PDEF_[r];
+      return J({ perm: o, def: PDEF_ });
+    }
+    case 'permSave': {
+      const o = {}; for (const r of Object.keys(PDEF_)) o[r] = p.perm && Array.isArray(p.perm[r]) ? pgf_(p.perm[r]) : PDEF_[r];
+      await kset(env, 'perm_cfg', JSON.stringify(o), 0);
+      return J({ ok: 1 });
+    }
+    case 'ovGet': {
+      let o = {}; try { o = JSON.parse(await kget(env, ovKey_(p)) || '{}') || {}; } catch (e) {}
+      return J({ g: pgf_(o.g), d: pgf_(o.d) });
+    }
+    case 'ovSave': {
+      const d = pgf_(p.d), g = pgf_(p.g).filter(x => d.indexOf(x) < 0);
+      if (!g.length && !d.length) await kdel(env, ovKey_(p)); else await kset(env, ovKey_(p), JSON.stringify({ g, d }), 0);
       return J({ ok: 1 });
     }
   }
@@ -789,7 +893,14 @@ async function staffH_(env, p, me) {
 /* رابط صفحة فيسبوك للعضو: معطّل مؤقتًا. للتفعيل لاحقًا اجعلها true (وتحتاج صلاحية user_link). */
 const FB_LINK_ON_ = false;
 class VErr extends Error {}
-const pubMe_ = async m => ({ name: m.name, avatar: m.avatar, role: m.role, h: await uh_(m.uid), acts: m.role === 'member' ? [] : (Object.hasOwn(ROLES, m.role) ? ROLES[m.role] : []) });
+const pubMe_ = async (m, env) => {
+  let acts = [];
+  if (m.role !== 'member' && Object.hasOwn(ROLES, m.role)) {
+    if (m.role === 'owner') acts = ['*'];
+    else { const ps = await perms_(env, { role: m.role, k: 'm_' + m.uid }); acts = ['getAll', 'ver']; for (const g of ps) for (const x of PGRP_[g]) if (acts.indexOf(x) < 0) acts.push(x); }
+  }
+  return { name: m.name, avatar: m.avatar, role: m.role, h: await uh_(m.uid), acts, rs: m.rs || {} };
+};
 async function vGoogle_(cred, cid) {
   let r; try { r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(String(cred || ''))); } catch (e) { throw new VErr('تعذر التحقق من حساب جوجل'); }
   if (r.status !== 200) throw new VErr('تعذر التحقق من حساب جوجل');
@@ -832,9 +943,11 @@ async function memLogin_(env, p) {
   const restored = await restoreOnLogin_(env, uid);
   const fl = FB_LINK_ON_ && u.link ? cleanLink_(u.link, FB_HOSTS_) : '';
   const r = await run(env, `INSERT INTO "الأعضاء"(uid, provider, name, email, phone, avatar, avp, fb, role, status, created, last) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'member', 'نشط', ?, ?) ON CONFLICT(uid) DO UPDATE SET phone = CASE WHEN COALESCE(excluded.phone, '') <> '' THEN excluded.phone ELSE "الأعضاء".phone END, avp = COALESCE(NULLIF(excluded.avp, ''), "الأعضاء".avp), avatar = CASE WHEN COALESCE("الأعضاء".avc, '') <> '' THEN "الأعضاء".avatar ELSE COALESCE(NULLIF(excluded.avatar, ''), "الأعضاء".avatar) END, fb = CASE WHEN COALESCE(excluded.fb, '') <> '' THEN excluded.fb ELSE "الأعضاء".fb END, last = excluded.last WHERE "الأعضاء".status IS NOT 'محظور' AND "الأعضاء".status IS NOT 'محذوف'`, uid, g ? 'google' : fe ? (u.phone ? 'phone' : 'email') : 'facebook', fx(u.name) || 'عضو', fx(u.email), fx(u.phone), av, av, fl || '', now, now);
-  if (!(r.meta && r.meta.changes)) { const dm = await mem_(env, uid); return J({ error: dm && dm.status === 'محذوف' ? 'هذا الحساب محذوف' : 'هذا الحساب محظور' }); }
+  if (!(r.meta && r.meta.changes)) { const dm = await mem_(env, uid); if (dm && dm.status === 'محذوف') return J({ error: 'هذا الحساب محذوف', off: 'deleted', at: await apTok_(env, uid) }); return J({ error: 'هذا الحساب محظور' }); }
   if (u.ev && u.email) { try { await run(env, `UPDATE "الأعضاء" SET emv = '1' WHERE uid = ? AND lower(COALESCE(email, '')) = ?`, uid, String(u.email).toLowerCase()); } catch (e) {} }
-  return J(Object.assign({ token: await mkTok_(env, uid), me: await pubMe_(await mem_(env, uid)) }, restored ? { restored: 1 } : {}));
+  const mq = await mem_(env, uid);
+  if (mq && mq.rs && mq.rs.site) return J({ error: rsMsg_(mq, 'site') });
+  return J(Object.assign({ token: await mkTok_(env, uid), me: await pubMe_(mq, env) }, restored ? { restored: 1 } : {}));
 }
 /* مشاركاتي: يعرضها العضو ويعدّلها. غير المنشورة (جديد/مرفوض) تُعدَّل مباشرة، وبعد القبول يُحفظ التعديل معلّقًا حتى توافق الإدارة */
 const subSplit_ = t => { t = String(t || ''); const k = t.indexOf('\n\n'); return k > 0 && k <= 120 ? [t.slice(0, k), t.slice(k + 2)] : [t.slice(0, 60), t]; };
@@ -892,7 +1005,7 @@ let memCols_ = false;
 async function ensureMemCols_(env) {
   if (memCols_) return;
   const cols = (await all(env, 'PRAGMA table_info("الأعضاء")')).map(r => r.name);
-  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'emv', 'delat']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
+  for (const c of ['bio', 'birth', 'fb', 'gl', 'priv', 'avc', 'avp', 'phone', 'emv', 'delat', 'rs']) if (cols.indexOf(c) < 0) { try { await run(env, 'ALTER TABLE "الأعضاء" ADD COLUMN ' + c); } catch (e) {} }
   memCols_ = true;
 }
 /* الهويات المربوطة: بريد أو هاتف أُضيف (بعد التأكيد) لحساب قائم، فيدخل به العضو إلى نفس الحساب.
@@ -947,7 +1060,7 @@ async function saveProfile_(env, p) {
   if (!await claim_(env, 'pf_' + m.uid, 3)) return J({ error: 'انتظر ثواني قبل الحفظ مرة أخرى' });
   await run(env, 'UPDATE "الأعضاء" SET name = ?, bio = ?, birth = ?, fb = ?, gl = ?, priv = ? WHERE uid = ?', name, bio, birth, fb, gl, JSON.stringify(pr), String(m.uid));
   if (name !== m.name) { await run(env, 'UPDATE "التعليقات" SET name = ? WHERE uid = ?', name, await uh_(m.uid)); await bump_(env); }
-  return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid)) });
+  return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid), env) });
 }
 /* تغيير الصورة الشخصية: key = مفتاح صورة JPEG مرفوعة عبر /upload?for=avatar، أو reset = العودة لصورة الحساب */
 async function setAvatar_(env, p) {
@@ -967,7 +1080,7 @@ async function setAvatar_(env, p) {
   await run(env, 'UPDATE "الأعضاء" SET avatar = ?, avc = ?, avp = ? WHERE uid = ?', url, avc, avp, String(m.uid));
   const old = MEDIA_AV_.exec(S_(x.avc)); if (old && old[1] !== k) { try { await run(env, 'DELETE FROM media WHERE k = ?', old[1]); } catch (e) {} }
   await run(env, 'UPDATE "التعليقات" SET avatar = ? WHERE uid = ?', url, await uh_(m.uid)); await bump_(env);
-  return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid)) });
+  return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid), env) });
 }
 
 /* ============ إضافة بريد أو هاتف إلى حساب قائم (بعد التأكيد عند فايرباس) ============ */
@@ -1112,9 +1225,29 @@ async function myMsgs_(env, p) {
   /* peek: يعرض دون تعليم رسائل الإدارة كمقروءة (للمعاينة وعدّاد الجديد) */
   return J({ list: await thread_(env, m.uid, p.peek ? '' : 'admin') });
 }
+/* حساب حذفته الإدارة: عند محاولة الدخول يأخذ تذكرة قصيرة (ساعتان) تسمح فقط بمراسلة الإدارة وقراءة ردها.
+   توقيعها مختلف عن جلسة الدخول فلا تصلح كجلسة، وتتوقف تلقائيًا إذا استُعيد الحساب. */
+async function apTok_(env, uid) { const b = b64ws(enc.encode(JSON.stringify({ u: uid, e: Date.now() + 2 * 36e5 }))); return 'x.' + b + '.' + await sig_(env, 'x' + b); }
+async function apOf_(env, t) {
+  const a = String(t || '').split('.');
+  if (a.length !== 3 || a[0] !== 'x' || !safeEq(await sig_(env, 'x' + a[1]), a[2])) return null;
+  try { const o = JSON.parse(dec.decode(unb64ws(a[1]))); return o.e > Date.now() ? await mem_(env, o.u) : null; } catch (e) { return null; }
+}
+async function appeal_(env, p) {
+  const m = await apOf_(env, p.at);
+  if (!m) return J({ error: 'انتهت صلاحية الصفحة. حاول تسجيل الدخول مرة أخرى لمراسلة الإدارة', exp: 1 });
+  if (m.status !== 'محذوف') return J({ error: 'تمت استعادة حسابك، يمكنك تسجيل الدخول الآن', back: 1 });
+  if (p.op === 'send') {
+    const t = clean_(p.text); if (!t) return J({ error: 'اكتب رسالتك أولاً' });
+    if (!await claim_(env, 'msg_' + m.uid, 20)) return J({ error: 'انتظر قليلاً قبل إرسال رسالة أخرى' });
+    await addMsg_(env, m.uid, 'member', '🔒 [من حساب محذوف] ' + t); await bumpA_(env);
+  }
+  return J({ ok: 1, list: await thread_(env, m.uid, 'admin') });
+}
 async function sendMsg_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   if (m.status === 'محظور') return J({ error: 'حسابك محظور من المراسلة' });
+  { const e = rsErr_(m, 'adm'); if (e) return e; }
   const t = clean_(p.text); if (!t) return J({ error: 'اكتب رسالتك أولاً' });
   if (!await claim_(env, 'msg_' + m.uid, 20)) return J({ error: 'انتظر قليلاً قبل إرسال رسالة أخرى' });
   await addMsg_(env, m.uid, 'member', t); await bumpA_(env);
@@ -1228,6 +1361,7 @@ export async function onUpload(ctx) {
     const m = await memOf_(env, request.headers.get('x-token'));
     if (!m) return J({ error: 'expired' }, 401);
     if (m.status === 'محظور') return J({ error: 'حسابك محظور' }, 403);
+    if (!forAv) { const e = rsErr_(m, 'media', 403); if (e) return e; }
     if (!forAv && !MEDIA_ON_(await cfg_(env), forPost ? 'mediaPosts' : 'mediaChat')) return J({ error: 'رفع الصور والفيديو متوقف حالياً من الإدارة' }, 403);
     if (Number(request.headers.get('content-length') || 0) > Math.ceil(VID_MAX_ * 4 / 3) + 1024) return J({ error: 'الملف كبير جداً' }, 413);
     if (!await claim_(env, 'up_' + m.uid, 3)) return J({ error: 'انتظر ثواني قبل رفع ملف آخر' }, 429);
@@ -1297,6 +1431,8 @@ const whoMap_ = async (env, live) => {
 async function chat_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   if (m.status === 'محظور') return J({ error: 'حسابك محظور من المراسلة' });
+  if (['send', 'edit', 'react'].indexOf(p.op) >= 0) { const e = rsErr_(m, 'msg'); if (e) return e; }
+  if (p.op === 'send' && p.media) { const e = rsErr_(m, 'media'); if (e) return e; }
   await ensureCodes_(env);
   const me = await uh_(m.uid), peer = String(p.peer || ''), who = await whoMap_(env), on = {};
   Object.keys(who).forEach(k => { if (!who[k].off) on[k] = 1; });
@@ -1561,9 +1697,9 @@ async function reportArt_(env, p) {
 
 /* ---- توزيع إجراءات الأعضاء العامة (MEMA_) ---- */
 const MEMA_ = {
-  watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_, linkEmail: linkEmail_, linkPhone: linkPhone_,
+  watch: watch_, friends: friends_, reactors: reactors_, reportArt: reportArt_, chat: chat_, myMsgs: myMsgs_, sendMsg: sendMsg_, appeal: appeal_, profile: profile_, saveProfile: saveProfile_, setAvatar: setAvatar_, eraseMe: eraseMe_, linkEmail: linkEmail_, linkPhone: linkPhone_,
   authGoogle: memLogin_, authFb: memLogin_, authFire: memLogin_, delMine: delMine_, mySubs: mySubs_, mySub: mySub_, editSub: editSub_,
-  me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m) }) : J({ error: 'expired' }); }
+  me: async (env, p) => { const m = await memOf_(env, p.token); return m && m.status !== 'محظور' ? J({ me: await pubMe_(m, env) }) : J({ error: 'expired' }); }
 };
 
 /* ============ نقطة الدخول ============ */
