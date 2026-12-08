@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS "المقالات" (
   _rowid    INTEGER PRIMARY KEY AUTOINCREMENT,
   id        INTEGER NOT NULL UNIQUE,   -- numeric auto-increment (max existing + 1), assigned by saveArticle
   title, section, body, img, date, status, fb, author, subtitle, views, tags,
-  breaking, pick, editor, updated, video, gallery, eventdate, place, acode
+  breaking, pick, editor, updated, video, gallery, eventdate, place, acode,
+  member                               -- شارة «مشاركة من العضو» JSON: { ref, h, n, av } (تُضاف تلقائياً في القواعد القائمة)
 );
 CREATE INDEX IF NOT EXISTS idx_art_status ON "المقالات"(status);
 
@@ -66,7 +67,9 @@ CREATE INDEX IF NOT EXISTS idx_rx_device ON "التفاعلات"(device);
 CREATE TABLE IF NOT EXISTS "المشاركات" (
   _rowid INTEGER PRIMARY KEY AUTOINCREMENT,
   ref, date, type, name, contact, text, status,
-  media                                -- مفاتيح الصور/الفيديو مفصولة بفاصلة (تُضاف تلقائياً في القواعد القائمة)
+  media,                               -- مفاتيح الصور/الفيديو مفصولة بفاصلة (تُضاف تلقائياً في القواعد القائمة)
+  uid, pend,                           -- العضو صاحب المشاركة / تعديل معلّق
+  art                                  -- رقم المقال الذي حُوِّلت إليه المشاركة
 );
 
 CREATE TABLE IF NOT EXISTS "الاشتراكات" (
