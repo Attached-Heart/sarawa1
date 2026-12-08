@@ -70,7 +70,7 @@ nav a{display:inline-flex;align-items:center;gap:6px}h2.h svg.i{color:var(--acc)
 .bar2{display:flex;gap:8px;flex-wrap:wrap}.bar2 .inp{flex:1;min-width:140px;margin:0 0 12px}.poll .btn{display:block;width:100%;text-align:right}
 @media(max-width:720px){.lead{grid-template-columns:1fr}.hero{min-height:230px}}
 @media print{header,nav,footer,.ticker,.bar{display:none}}
-.rich p{font-size:var(--fs);line-height:2;margin:.6em 0}.rich h2{font-size:1.5em;margin:1em 0 .4em}.rich h3{font-size:1.25em;margin:1em 0 .4em}.rich ul,.rich ol{padding-inline-start:1.4em;font-size:var(--fs);line-height:2}.rich blockquote{border-inline-start:4px solid var(--acc);margin:.8em 0;padding:.2em 1em;color:var(--mut)}.rich a{color:var(--pri);text-decoration:underline}
+.gal{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:16px 0}.gal.one{grid-template-columns:1fr}.gal figure{margin:0}.gal figure img{aspect-ratio:4/3}.vid{aspect-ratio:16/9;margin:14px 0}.vid iframe{width:100%;height:100%;border:0;border-radius:12px;background:#000}.rich p{font-size:var(--fs);line-height:2;margin:.6em 0}.rich h2{font-size:1.5em;margin:1em 0 .4em}.rich h3{font-size:1.25em;margin:1em 0 .4em}.rich ul,.rich ol{padding-inline-start:1.4em;font-size:var(--fs);line-height:2}.rich blockquote{border-inline-start:4px solid var(--acc);margin:.8em 0;padding:.2em 1em;color:var(--mut)}.rich a{color:var(--pri);text-decoration:underline}
 .fs1{font-size:.8em}.fs2{font-size:.9em}.fs4{font-size:1.2em}.fs5{font-size:1.5em}.fs6{font-size:2em}.fs7{font-size:2.6em}.al-center{text-align:center}.al-right{text-align:right}.al-left{text-align:left}.al-justify{text-align:justify}.rep{background:var(--card);border-inline-start:3px solid var(--grn);padding:4px 10px;margin-top:6px;color:var(--grn);font-size:calc(14px*var(--fz))}
 
 body{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;line-height:1.75;-webkit-font-smoothing:antialiased}
@@ -390,6 +390,7 @@ const AN=(n,o)=>n===1?o[0]:n===2?o[1]:n.toLocaleString("ar-EG")+" "+(n<=10?o[2]:
 const ago=d=>{const t=new Date(d);if(isNaN(t))return"";if(String(d).length<=10)return fmt(d);const m=Math.floor((Date.now()-t)/6e4);if(m<1)return"الآن";if(m<60)return"منذ "+AN(m,["دقيقة","دقيقتين","دقائق","دقيقة"]);const h=Math.floor(m/60);if(h<24)return"منذ "+AN(h,["ساعة","ساعتين","ساعات","ساعة"]);const D=Math.floor(h/24);if(D<7)return"منذ "+AN(D,["يوم","يومين","أيام","يوماً"]);if(D<30)return"منذ "+AN(Math.floor(D/7),["أسبوع","أسبوعين","أسابيع","أسبوعاً"]);return fmt(d)};
 const tm=d=>`<time class="ag" data-t="${esc(d)}" title="${isNaN(new Date(d))?"":esc(new Date(d).toLocaleString("ar-EG",{dateStyle:"long",timeStyle:"short"}))}">${ago(d)}</time>`;
 setInterval(()=>document.querySelectorAll("time.ag").forEach(e=>e.textContent=ago(e.dataset.t)),30000);
+const galL=v=>[...new Set(String(v||"").split(/[\s,،]+/).filter(u=>/^https:\/\//.test(u)))].slice(0,30);
 const th=(u,w)=>{const x=img(u);return/^https:\/\/lh3\.googleusercontent\.com\/d\//.test(x)&&!/=w\d+/.test(x)?x+"=w"+w:x};
 let DT;const dds=v=>{clearTimeout(DT);DT=setTimeout(()=>ds(v),200)};
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
@@ -433,8 +434,8 @@ article(id){
  const rel=DATA.filter(x=>x.id!=a.id&&norm(x.section)===norm(a.section)).slice(0,3);
  return`<article class="art"><div id="rp" aria-hidden="true"></div><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='home'">رجوع</button></div><div class="th"><h1>${esc(a.title)}</h1><details class="am"><summary aria-label="خيارات المنشور">⋮</summary><button onclick="amc(this);bk('${esc(a.id)}')">${sv?"إلغاء حفظ المنشور":"حفظ المنشور"}</button><button onclick="amc(this);rpArt('${esc(a.id)}')">إبلاغ عن المنشور</button><button onclick="amc(this);pwToggle('${esc(a.id)}')">${(ls("pw")||[]).includes(String(a.id))?"إيقاف الإشعارات بهذا المنشور":"إشعارات بهذا المنشور"}</button><button onclick="amc(this);cp(location.href.split('#')[0]+'#a-${esc(a.id)}')">نسخ الرابط</button><button onclick="amc(this);navigator.share?nsh():shr()">مشاركة</button></details></div>${(setTimeout(()=>pwSeen(a.id)),"")}<div class="meta">${a.author?`<span>${a.acode?`<a href="#u-${esc(a.acode)}">${esc(a.author)}</a> <button class="ib" onclick="auFriend('${esc(a.acode)}')">+ صديق</button>`:esc(a.author)}</span>`:""}<span>${tm(a.date)}</span><span>${mins.toLocaleString("ar-EG")} دقائق قراءة</span>${USER&&USER.adm?`<span id="vwc">${+a.views>0?ic("eye")+" "+(+a.views).toLocaleString("ar-EG"):""}</span>`:""}</div>
  ${mbH(a)}${admBar(a)}
- ${img(a.img)?`<figure><img src="${th(a.img,1200)}" alt="${esc(a.title)}" fetchpriority="high" decoding="async"></figure>`:""}<div class="rich">${rich(a.body)}</div>
-${tags.length?`<div class="chips">${tags.map(x=>`<a class="chip" href="#search" onclick="Q='${esc(x).replace(/'/g,"")}'">#${esc(x)}</a>`).join("")}</div>`:""}
+ ${img(a.img)?`<figure><img src="${th(a.img,1200)}" alt="${esc(a.title)}" fetchpriority="high" decoding="async"></figure>`:""}${yt(a.video)?`<div class="vid"><iframe src="https://www.youtube-nocookie.com/embed/${yt(a.video)}" title="${esc(a.title)}" loading="lazy" allow="accelerometer;encrypted-media;gyroscope;picture-in-picture;web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`:""}<div class="rich">${rich(a.body)}</div>
+${galL(a.gallery).length?`<div class="gal${galL(a.gallery).length<2?" one":""}">${galL(a.gallery).map(u=>`<figure><img src="${th(u,1000)}" alt="${esc(a.title)}" loading="lazy" decoding="async"></figure>`).join("")}</div>`:""}${tags.length?`<div class="chips">${tags.map(x=>`<a class="chip" href="#search" onclick="Q='${esc(x).replace(/'/g,"")}'">#${esc(x)}</a>`).join("")}</div>`:""}
 <div id="rx" data-id="${esc(a.id)}">${rxH(a.id)}</div>
 ${flag(CFG.comments)?'<div id="cmx"><div id="cl"></div><div id="cr" role="status"></div><div id="cf"></div></div>':""}
 ${adSlot("article")}${rel.length?`<h2 class="h">اقرأ أيضاً</h2>${grid(rel)}`:""}</article>`},
@@ -450,7 +451,7 @@ const post=async p=>{p.date=new Date().toISOString();p.ref=p.ref||"SR-"+Date.now
 const WAIT='<span class="sp"></span> يرجى الانتظار...';
 const busy=(f,on)=>f.querySelectorAll("button").forEach(b=>{b.disabled=on;b.classList.toggle("ld",on)});
 const stt=(el,k,m)=>{el.innerHTML=`<div class="note ${k}" role="status">${m}</div>`};
-const yt=u=>{const m=String(u||"").match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:""};
+const yt=u=>{const m=String(u||"").match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/);return m?m[1]:""};
 const adOk=a=>{const n=Date.now(),s=a.start?+new Date(a.start):0,e=a.end?+new Date(a.end)+864e5:0;return!/^(0|false|no|لا)$/i.test(String(a.active??"").trim())&&(!s||s<=n)&&(!e||e>n)};
 const adSlot=pos=>ADS.filter(a=>a.pos===pos&&adOk(a)).slice(0,3).map(a=>{
  const l=/^https:\/\//.test(a.link||"")?esc(a.link):"",m=a.media||a.img||"",k=a.kind||(yt(m)||/\.(mp4|webm)(\?|$)/i.test(m)?"video":img(m)?"image":"link"),id=esc(String(a.id||a.title||"").replace(/['"\\]/g,""));
