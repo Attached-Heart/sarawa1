@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS "الأعضاء" (
   phone,                               -- رقم الهاتف المؤكَّد (تُضاف تلقائياً في قاعدة قائمة)
   emv,                                 -- '1' = البريد مؤكَّد (تُضاف تلقائياً في قاعدة قائمة)
   delat,                               -- موعد المسح النهائي (ISO) بعد 30 يومًا من حذف العضو لحسابه؛ فارغ = لا مسح مجدول. تُضاف تلقائيًا
+  rs,                                  -- قيود الحساب المؤقتة JSON: { site|msg|comment|post|react|media|adm: { u: وقت الانتهاء ISO أو فارغ = حتى الرفع اليدوي, r: السبب } } (تُضاف تلقائياً في قاعدة قائمة)
   code     TEXT UNIQUE                 -- 5-char code, NULL until ensureCodes_ assigns it
 );
 
