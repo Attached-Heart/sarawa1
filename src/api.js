@@ -3,7 +3,7 @@
    بديل Code-1..5.gs — كامل: القراءة والكتابة والإدارة والأعضاء والإشعارات ونشر فيسبوك.
    ============================================================ */
 
-const KEYS = ['id','title','section','body','img','date','status','fb','author','subtitle','views','tags','breaking','pick','editor','updated','video','gallery','eventdate','place','acode'];
+const KEYS = ['id','title','section','body','img','date','status','fb','author','subtitle','views','tags','breaking','pick','editor','updated','video','gallery','eventdate','place','acode','member'];
 const GV_ = 'v25.0';
 const STAFF_ = ['moderator', 'editor', 'chief'];
 const CODE_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -145,6 +145,9 @@ async function pub_(env) {
   const k = 'pub@' + await ver_(env); let L = await cget(env, k);
   if (!L) {
     L = (await all(env, `SELECT * FROM "المقالات" WHERE status = 'منشور' ORDER BY _rowid`)).map(r => { const o = obj_(r); delete o.fb; return o; });
+    /* شارة العضو: الاسم والصورة الحاليان من حسابه (لا يُرسَل المعرّف المشفَّر للزوار) */
+    const MM = L.some(o => o.member) ? await memMap_(env) : null;
+    L.forEach(o => { if (!o.member) return; let m = null; try { m = JSON.parse(o.member); } catch (e) {} o.member = m && m.h ? memPub_(MM[m.h], m.n) : ''; });
     await cput(env, k, L, 900);
   }
   const V = await viewsMap_(env);
@@ -194,6 +197,22 @@ async function doGet(env, q) {
     return J(r ? { status: r.status == null ? '' : r.status, type: r.type == null ? '' : r.type } : { status: 'غير موجود' });
   }
   if (t === 'notifs') return J(await notifs_(env));
+  /* تبويب «مشاركات الأعضاء»: المشاركات المقبولة فقط، باسم العضو وصورته الحاليين */
+  if (t === 'posts') {
+    if (lk) return J([]);
+    const k = 'posts@' + await ver_(env);
+    let L = await cget(env, k);
+    if (!L) {
+      await ensurePostCol_(env);
+      const MM = await memMap_(env);
+      L = (await all(env, `SELECT ref, date, name, text, media, uid, art FROM "المشاركات" WHERE status IN ('مقبول', 'معتمد') AND uid IS NOT NULL AND uid != '' ORDER BY _rowid DESC LIMIT 60`)).map(r => {
+        r = nz(r); const tx = S_(r.text), i = tx.indexOf('\n\n'), m = memPub_(MM[r.uid], r.name);
+        return { ref: r.ref, date: r.date, title: i > 0 ? tx.slice(0, i) : '', text: i > 0 ? tx.slice(i + 2) : tx, md: S_(r.media).split(',').filter(x => MEDIA_KEY_.test(x)), name: m.n, av: m.av, c: m.c, art: S_(r.art) };
+      });
+      await cput(env, k, L, 900);
+    }
+    return J(L);
+  }
   if (t === 'rx') return J(await rx_(env, id));
   if (t === 'rxall') {
     let o = await cget(env, 'rxall');
@@ -483,7 +502,7 @@ async function settingsH_(env, p, me) {
       const r = me.role, o = { role: r, name: me.name, v: await aver_(env) };
       if (r === 'owner' || r === 'ads') o.cfg = await cfg_(env);
       if (['owner', 'chief', 'editor'].indexOf(r) >= 0) o.arts = (await all(env, 'SELECT * FROM "المقالات" ORDER BY _rowid')).map(obj_);
-      if (['owner', 'chief', 'moderator'].indexOf(r) >= 0) { o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend'])); o.coms = await withRow_(env, 'التعليقات', COMC); }
+      if (['owner', 'chief', 'moderator'].indexOf(r) >= 0) { o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend', 'art'])); o.coms = await withRow_(env, 'التعليقات', COMC); }
       if (r === 'owner' || r === 'chief') {
         o.stats = {
           pub: await cnt_(env, `SELECT COUNT(*) AS n FROM "المقالات" WHERE status = 'منشور'`),
@@ -563,6 +582,15 @@ async function articlesH_(env, p, me) {
       a.updated = new Date().toISOString();
       if (a.date && String(a.date).length > 10) { const dd = new Date(a.date); if (!isNaN(dd)) a.date = dd.toISOString(); }
       if (me.role === 'editor') { a.status = 'مسودة'; a.breaking = ''; a.pick = ''; }
+      /* الشارة تُبنى في الخادم من رقم المشاركة (mref) فقط، ولا تُقبل من النموذج مباشرة */
+      await ensureArtCol_(env);
+      let mref = null; delete a.member;
+      if ('mref' in a && (me.role === 'owner' || me.role === 'chief')) {
+        mref = S_(a.mref).slice(0, 40);
+        if (mref) { const m = await subMember_(env, mref); if (!m) return J({ error: 'المشاركة غير موجودة أو ليست من عضو مسجّل' }); a.member = m; }
+        else a.member = '';
+      }
+      delete a.mref;
       const cols = KEYS.filter(k => k !== 'id' && k !== 'views' && k in a);   /* views يُدار بالعدّ فقط، فلا يُكتب من نموذج التحرير */
       const setList = cols.map(k => `"${k}" = excluded."${k}"`).join(', ');
       const onConf = setList ? ` ON CONFLICT(id) DO UPDATE SET ${setList}${me.role === 'editor' ? ` WHERE "المقالات".status IS NOT 'منشور'` : ''}` : ' ON CONFLICT(id) DO NOTHING';
@@ -572,6 +600,7 @@ async function articlesH_(env, p, me) {
         for (let i = 0; i < 8; i++) {
           try {
             const r = await one(env, `INSERT INTO "المقالات"(${names.map(n => `"${n}"`).join(', ')}) SELECT ${['COALESCE(MAX(id), 0) + 1'].concat(cols.map(() => '?')).join(', ')} FROM "المقالات" RETURNING id`, ...vals);
+            await linkSub_(env, mref, r.id);
             return J({ ok: 1, id: r.id });
           } catch (e) { if (!/UNIQUE/i.test(String(e && (e.message || e)))) throw e; }
         }
@@ -579,6 +608,7 @@ async function articlesH_(env, p, me) {
       }
       const res = await run(env, `INSERT INTO "المقالات"(${names.map(n => `"${n}"`).join(', ')}) VALUES(${names.map(() => '?').join(', ')})${onConf}`, a.id, ...vals);
       if (me.role === 'editor' && !(res.meta && res.meta.changes)) return J({ error: 'لا يمكنك تعديل مقال منشور' });
+      await linkSub_(env, mref, a.id);
       return J({ ok: 1, id: a.id });
     }
     case 'upload': {
@@ -1137,7 +1167,39 @@ async function ensurePostCol_(env) {
   if (cols.indexOf('media') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN media'); } catch (e) {} }
   if (cols.indexOf('uid') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN uid'); } catch (e) {} }
   if (cols.indexOf('pend') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN pend'); } catch (e) {} }
+  if (cols.indexOf('art') < 0) { try { await run(env, 'ALTER TABLE "المشاركات" ADD COLUMN art'); } catch (e) {} }   /* رقم المقال الذي حُوِّلت إليه المشاركة */
   postCol_ = true;
+}
+/* شارة «مشاركة من العضو»: عمود member في المقالات (يُضاف تلقائياً في القاعدة القائمة) */
+let artCol_ = false;
+async function ensureArtCol_(env) {
+  if (artCol_) return;
+  const cols = (await all(env, 'PRAGMA table_info("المقالات")')).map(r => r.name);
+  if (cols.indexOf('member') < 0) { try { await run(env, 'ALTER TABLE "المقالات" ADD COLUMN member'); } catch (e) {} }
+  artCol_ = true;
+}
+/* خريطة الأعضاء بمعرّفهم المشفَّر: الاسم والصورة والكود الحاليين */
+async function memMap_(env) {
+  await ensureCodes_(env);
+  const o = {};
+  for (const r of await all(env, 'SELECT uid, name, avatar, code, status FROM "الأعضاء"')) o[await uh_(r.uid)] = { name: S_(r.name), av: S_(r.avatar), c: S_(r.code), off: r.status === 'محذوف' };
+  return o;
+}
+const memPub_ = (x, name) => x ? (x.off ? { n: dn_(name || x.name), av: '', c: '' } : { n: x.name, av: x.av, c: x.c }) : { n: S_(name), av: '', c: '' };
+/* بيانات العضو صاحب المشاركة (تُحفظ في المقال عند التحويل) */
+async function subMember_(env, ref) {
+  await ensurePostCol_(env);
+  const x = await one(env, 'SELECT uid, name FROM "المشاركات" WHERE ref = ? ORDER BY _rowid LIMIT 1', ref);
+  if (!x || !x.uid) return null;
+  const m = memPub_((await memMap_(env))[x.uid], x.name);
+  return { ref, h: S_(x.uid), n: m.n, av: m.av };
+}
+/* ربط المشاركة برقم المقال (أو فكّ الربط عند إزالة الشارة) */
+async function linkSub_(env, mref, id) {
+  if (mref === null) return;
+  await ensurePostCol_(env);
+  await run(env, `UPDATE "المشاركات" SET art = '' WHERE art = ?`, String(id));
+  if (mref) await run(env, 'UPDATE "المشاركات" SET art = ? WHERE ref = ?', String(id), mref);
 }
 /* التحقق من مفاتيح ملفات مرفوعة مسبقاً قبل ربطها برسالة أو مشاركة */
 async function mediaKeys_(env, v, flag, max) {
