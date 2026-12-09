@@ -522,6 +522,7 @@ async function noticeH_(env, p, me) {
 }
 
 /* ============ موزّع الإدارة (Code-4 08-admin-router) ============ */
+const OWN_ONLY_ = ['fbSave', 'fbStatus', 'fbAuto', 'mediaList', 'mediaDel', 'mediaPurge'];
 const MUT = ['saveArticle', 'delArticle', 'saveConfig', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'comDel', 'comSet', 'comReply'];
 async function admin_(env, p) { const r = await run_(env, p); if (MUT.indexOf(p.action) >= 0) await bump_(env); return r; }
 async function run_(env, p) {
@@ -550,7 +551,9 @@ async function run_(env, p) {
     if ((p.action === 'setStatus' || p.action === 'delRow') && !me.ps.has(p.sheet === 'التعليقات' ? 'coms' : 'subs')) return NOPE;
   }
   if (['getAll', 'ver', 'stats', 'comList', 'members', 'msgThreads', 'msgThread'].indexOf(p.action) < 0) await log_(env, me.u, p.action, p.id || (p.a && p.a.id) || p.sheet || p.u || (p.uid ? p.uid + (p.kind ? ' ' + p.kind : '') : '') || '');
-  const HS = [statsH_, settingsH_, articlesH_, commentsH_, membersH_, staffH_, fbH_, noticeH_, msgH_, permH_];
+  /* للمالك فقط (لا المدير ولا غيره): ربط فيسبوك وإدارة ملفات الوسائط على R2 */
+  if (OWN_ONLY_.indexOf(p.action) >= 0 && me.role !== 'owner') return J({ error: 'هذا الإجراء للمالك فقط' });
+  const HS = [statsH_, settingsH_, articlesH_, commentsH_, membersH_, staffH_, fbH_, noticeH_, msgH_, permH_, mediaH_];
   for (const h of HS) { const r = await h(env, p, me); if (r) return r; }
   return J({ error: 'unknown action' });
 }
@@ -600,6 +603,7 @@ async function settingsH_(env, p, me) {
       if (!p.cfg || typeof p.cfg !== 'object') return J({ error: 'bad request' });
       let c = p.cfg;
       if (!TOP_(me.role)) { c = await cfg_(env); c.ads = p.cfg.ads; }
+      else if (me.role !== 'owner') { const old = await cfg_(env); if (old.auth === undefined) delete c.auth; else c.auth = old.auth; }   /* ربط الدخول للمالك فقط */
       await kset(env, 'cfg', JSON.stringify(c), 0);
       return J({ ok: 1 });
     }
@@ -702,9 +706,12 @@ async function articlesH_(env, p, me) {
       }
       return J({ url: p.__origin + '/media/' + key });
     }
-    case 'delArticle':
+    case 'delArticle': {
+      const old = await one(env, 'SELECT * FROM "المقالات" WHERE id = ?', String(p.id));
       await run(env, 'DELETE FROM "المقالات" WHERE id = ?', String(p.id));
+      if (old) await mediaGc_(env, mediaKeysIn_(old));   /* حذف وسائط الخبر تلقائياً إن لم يستخدمها غيره */
       return J({ ok: 1 });
+    }
   }
 }
 
@@ -732,8 +739,12 @@ async function commentsH_(env, p, me) {
     }
     case 'delRow':
       if (OKS.indexOf(p.sheet) < 0 || !(p.row >= 2)) return J({ error: 'bad request' });
+    {
+      const old = p.sheet === 'المشاركات' ? await one(env, 'SELECT * FROM "المشاركات" WHERE _rowid = ?', rowId_(p.row)) : null;
       await run(env, `DELETE FROM "${p.sheet}" WHERE _rowid = ?`, rowId_(p.row));
+      if (old) await mediaGc_(env, mediaKeysIn_(old));   /* حذف صور/فيديو المشاركة (المرفقة والمعلّقة بالتعديل) تلقائياً */
       return J({ ok: 1 });
+    }
     case 'comList':
       return J((await all(env, `SELECT * FROM "التعليقات" WHERE ref = ? ORDER BY _rowid`, String(p.ref))).map(x => {
         x = nz(x);
@@ -1877,4 +1888,62 @@ export async function migrateMedia_(env) {
   }
   if (!imgs.length && !vids.length) await kset(env, 'r2mig_done', '1');
   if (moved) console.log('migrateMedia_: نُقل', moved, 'ملف إلى R2');
+}
+
+/* ============ إدارة وسائط R2 (للمالك فقط) ============ */
+const MKEY_G_ = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|mp4|webm)/g;
+/* مفاتيح الوسائط داخل صف/نص */
+function mediaKeysIn_(v) { const s = typeof v === 'string' ? v : JSON.stringify(v), out = new Set(); MKEY_G_.lastIndex = 0; let m; while ((m = MKEY_G_.exec(s))) out.add(m[0]); return [...out]; }
+/* يحذف الملفات التي لم يعد يشير إليها أي محتوى (بعد حذف مشاركة أو خبر)؛ لا يعطّل الحذف نفسه عند الخطأ */
+async function mediaGc_(env, keys) {
+  try {
+    if (!keys || !keys.length) return;
+    const refs = await mediaRefs_(env);
+    for (const k of keys) if (MEDIA_KEY_.test(k) && !refs.has(k)) await mediaDel_(env, k);
+  } catch (e) { console.error('mediaGc', e && (e.stack || e)); }
+}
+/* كل مفاتيح الوسائط المذكورة في أي جدول أو إعداد (مقالات، مشاركات، أعضاء، تعليقات، مراسلات، kv) */
+async function mediaRefs_(env) {
+  const set = new Set(), scan = s => { MKEY_G_.lastIndex = 0; let m; while ((m = MKEY_G_.exec(s))) set.add(m[0]); };
+  for (const t of ['المقالات', 'المشاركات', 'الأعضاء', 'التعليقات', 'المراسلات', 'رسائل الأعضاء']) {
+    let rows = []; try { rows = (await env.DB.prepare('SELECT * FROM "' + t + '"').all()).results || []; } catch (e) {}
+    for (const r of rows) scan(JSON.stringify(r));
+  }
+  try { for (const r of ((await env.DB.prepare("SELECT v FROM kv WHERE v LIKE '%/media/%'").all()).results || [])) scan(String(r.v)); } catch (e) {}
+  return set;
+}
+async function mediaH_(env, p, me) {
+  if (['mediaList', 'mediaDel', 'mediaPurge'].indexOf(p.action) < 0) return;
+  if (me.role !== 'owner') return J({ error: 'هذا الإجراء للمالك فقط' }, 403);
+  if (!env.MEDIA) return J({ error: 'ربط R2 (MEDIA) غير مفعّل' });
+  switch (p.action) {
+    case 'mediaList': {
+      const refs = await mediaRefs_(env);
+      const l = await env.MEDIA.list({ limit: 200, cursor: p.cursor ? String(p.cursor) : undefined });
+      const items = (l.objects || []).filter(o => MEDIA_KEY_.test(o.key)).map(o => ({ k: o.key, size: o.size, up: o.uploaded ? new Date(o.uploaded).toISOString() : '', used: refs.has(o.key) }));
+      let d1 = 0; try { d1 = (await one(env, 'SELECT (SELECT COUNT(*) FROM media) + (SELECT COUNT(*) FROM media_v WHERE n = 0) AS n') || {}).n || 0; } catch (e) {}
+      return J({ items, cursor: l.truncated ? l.cursor : '', d1 });
+    }
+    case 'mediaDel': {
+      const ks = (Array.isArray(p.keys) ? p.keys : []).map(String).filter(k => MEDIA_KEY_.test(k)).slice(0, 100);
+      if (!ks.length) return J({ error: 'لم يُحدَّد ملف' });
+      const refs = p.force ? new Set() : await mediaRefs_(env), deleted = [], skipped = [];
+      for (const k of ks) { if (refs.has(k)) { skipped.push(k); continue; } await mediaDel_(env, k); deleted.push(k); }
+      return J({ ok: 1, deleted, skipped });
+    }
+    case 'mediaPurge': {   /* حذف الملفات غير المستخدمة والأقدم من 24 ساعة */
+      const refs = await mediaRefs_(env), cut = Date.now() - 864e5;
+      let cursor, n = 0, bytes = 0;
+      do {
+        const l = await env.MEDIA.list({ limit: 500, cursor });
+        for (const o of (l.objects || [])) {
+          if (n >= 500) break;
+          if (!MEDIA_KEY_.test(o.key) || refs.has(o.key) || !o.uploaded || new Date(o.uploaded).getTime() > cut) continue;
+          await mediaDel_(env, o.key); n++; bytes += o.size || 0;
+        }
+        cursor = l.truncated && n < 500 ? l.cursor : undefined;
+      } while (cursor);
+      return J({ ok: 1, n, bytes });
+    }
+  }
 }
