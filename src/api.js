@@ -282,7 +282,8 @@ async function doGet(env, q) {
       for (const r of await all(env, 'SELECT uid, code, status FROM "الأعضاء"')) { const hh = await uh_(r.uid); CD[hh] = r.code || ''; if (r.status === 'محذوف') OFFH[hh] = 1; }
       L = (await all(env, `SELECT * FROM "التعليقات" WHERE ref = ? AND status = 'معتمد' ORDER BY _rowid`, String(id))).map(r => {
         r = nz(r);
-        return { id: r.id || 'o' + r.date, parent: r.parent || '', date: r.date, name: OFFH[r.uid] ? dn_(r.name) : r.name, text: r.text, reply: r.reply || '', u: r.uid || '', c: CD[r.uid] || '', av: r.avatar || '' };
+        const off = !!OFFH[r.uid];   /* حساب محذوف: يختفي اسمه وصورته ورابط ملفه من العرض العام فورًا */
+        return { id: r.id || 'o' + r.date, parent: r.parent || '', date: r.date, name: off ? 'محذوف' : r.name, text: r.text, reply: r.reply || '', u: off ? '' : (r.uid || ''), c: off ? '' : (CD[r.uid] || ''), av: off ? '' : (r.avatar || '') };
       });
       await cput(env, k, L, 900);
     }
@@ -815,7 +816,7 @@ async function membersH_(env, p, me) {
       await ensureMemCols_(env);
       await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', p.ban ? 'محظور' : 'نشط', '', m.uid);
       if (!p.ban) await rsSet_(env, m.uid, { site: null });
-      if (m.status === 'محذوف') await refreshNames_(env, m.uid);
+      if (m.status === 'محذوف') { try { await kdel(env, 'adel_' + m.uid); } catch (e) {} await refreshNames_(env, m.uid); }
       return J({ ok: 1 });
     }
     case 'memRestrict': case 'memUnrestrict': {
@@ -847,8 +848,10 @@ async function membersH_(env, p, me) {
       if (!TOP_(me.role)) return J({ error: 'الحذف للمالك والمدير فقط' });
       const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
       if (m.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك' });
-      /* حذف ناعم: يُوقَف الحساب فقط (الحالة «محذوف») وتبقى مشاركاته ورسائله وتعليقاته وتفاعلاته كما هي */
-      await run(env, 'UPDATE "الأعضاء" SET status = ? WHERE uid = ?', 'محذوف', m.uid);
+      /* يُوقَف الحساب وتختفي بياناته من العرض العام فورًا، ويُمسح نهائيًا خلال 30 يومًا على الأكثر (cron). الحذف بقرار الإدارة لا يُلغى بتسجيل الدخول، وتبقى المشاركات والتعليقات والتفاعلات بدون اسمه */
+      await ensureMemCols_(env);
+      await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', 'محذوف', new Date(Date.now() + GRACE_DAYS_ * 864e5).toISOString(), m.uid);
+      await kset(env, 'adel_' + m.uid, '1', 0);
       await refreshNames_(env, m.uid);
       return J({ ok: 1 });
     }
@@ -1257,7 +1260,7 @@ async function eraseMe_(env, p) {
   const m = await memOf_(env, p.token); if (!m) return J({ error: 'expired' });
   if (p.confirm !== 'حذف') return J({ error: 'اكتب كلمة حذف للتأكيد' });
   if (m.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك من هنا' });
-  /* إيقاف الحساب فورًا ثم مسح بياناته الشخصية بعد 30 يومًا. المشاركات والتفاعلات والرسائل لا تُحذف */
+  /* إيقاف الحساب فورًا (تختفي بياناته من العرض العام) ثم مسحه نهائيًا خلال 30 يومًا على الأكثر. المشاركات والتفاعلات والرسائل تبقى بدون اسمه */
   await ensureMemCols_(env);
   const due = new Date(Date.now() + GRACE_DAYS_ * 864e5).toISOString();
   await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', 'محذوف', due, m.uid);
@@ -1291,6 +1294,7 @@ async function purge_(env, uid) {
     D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', phone = '', emv = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', priv = '', role = 'member', delat = '', pw = '' WHERE uid = ?`, String(uid))
   ];
   await env.DB.batch(st); /* ذرّي */
+  try { await kdel(env, 'adel_' + uid); } catch (e) {}
   const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
   await refreshNames_(env, uid);
 }
@@ -1299,6 +1303,7 @@ async function purge_(env, uid) {
 export async function restoreOnLogin_(env, uid) {
   const m = await mem_(env, uid);
   if (!m || m.status !== 'محذوف' || !m.delat) return false;
+  if (await kget(env, 'adel_' + uid)) return false;   /* حذف بقرار الإدارة: لا استرجاع تلقائي */
   if (!(Date.parse(m.delat) > Date.now())) { await purgeDue_(env); return false; } /* انتهت المهلة: يُمسح ولا يُسترجع */
   const r = await run(env, `UPDATE "الأعضاء" SET status = 'نشط', delat = '' WHERE uid = ? AND status = 'محذوف' AND delat = ?`, String(uid), m.delat);
   if (!(r.meta && r.meta.changes)) return false;
@@ -1421,7 +1426,7 @@ async function memMap_(env) {
   for (const r of await all(env, 'SELECT uid, name, avatar, code, status FROM "الأعضاء"')) o[await uh_(r.uid)] = { name: S_(r.name), av: S_(r.avatar), c: S_(r.code), off: r.status === 'محذوف' };
   return o;
 }
-const memPub_ = (x, name) => x ? (x.off ? { n: dn_(name || x.name), av: '', c: '' } : { n: x.name, av: x.av, c: x.c }) : { n: S_(name), av: '', c: '' };
+const memPub_ = (x, name) => x ? (x.off ? { n: 'محذوف', av: '', c: '' } : { n: x.name, av: x.av, c: x.c }) : { n: S_(name), av: '', c: '' };
 /* بيانات العضو صاحب المشاركة (تُحفظ في المقال عند التحويل) */
 async function subMember_(env, ref) {
   await ensurePostCol_(env);
@@ -1780,7 +1785,7 @@ async function reactors_(env, p) {
   if (!await memOf_(env, p.token)) return J({ error: 'expired' });
   await ensureCodes_(env);
   const who = {}, counts = {}, list = []; let total = 0, guests = 0;
-  for (const r of await all(env, 'SELECT uid, name, code, status FROM "الأعضاء"')) who[await uh_(r.uid)] = { n: r.status === 'محذوف' ? dn_(r.name) : S_(r.name), c: S_(r.code) };
+  for (const r of await all(env, 'SELECT uid, name, code, status FROM "الأعضاء"')) who[await uh_(r.uid)] = r.status === 'محذوف' ? { n: 'محذوف', c: '' } : { n: S_(r.name), c: S_(r.code) };
   (await all(env, 'SELECT * FROM "التفاعلات" WHERE id = ? ORDER BY _rowid', String(p.ref))).forEach(r => {
     total++; counts[r.reaction] = (counts[r.reaction] || 0) + 1;
     if (who[r.device]) list.push({ name: who[r.device].n, code: who[r.device].c, k: r.reaction }); else guests++;
