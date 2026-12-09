@@ -14,7 +14,7 @@ binding = "DB"
 database_name = "magazine-sarawa"
 database_id = "12726070-fd4d-4164-92e3-8ee141baed64"
 
-# لاستخدام R2 لاحقاً:
-# [[r2_buckets]]
-# binding = "MEDIA"
-# bucket_name = "اسم-الـbucket"
+# R2: تخزين الصور والفيديو (أنشئ الـbucket أولاً: npx wrangler r2 bucket create magazine-sarawa-media)
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "magazine-sarawa-media"
