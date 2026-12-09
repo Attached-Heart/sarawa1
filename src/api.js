@@ -5,7 +5,9 @@
 
 const KEYS = ['id','title','section','body','img','date','status','fb','author','subtitle','views','tags','breaking','pick','editor','updated','video','gallery','eventdate','place','acode','member'];
 const GV_ = 'v25.0';
-const STAFF_ = ['moderator', 'editor', 'chief'];
+const STAFF_ = ['moderator', 'editor', 'chief', 'admin'];
+/* المدير (admin): كل صلاحيات المالك، لكنه لا يستطيع حذف المالك أو حظره أو تقييده أو تغيير دوره أو تعديل حسابه */
+const TOP_ = r => r === 'owner' || r === 'admin';
 const CODE_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /* ---- ردود JSON ---- */
@@ -128,7 +130,7 @@ const PDEF_ = {
 const has_ = (me, g) => !me.ps || me.ps.has(g);
 /* null = المالك (كل شيء). غير ذلك Set: صلاحيات الدور (من الإعدادات أو الافتراضي) + إضافات/سحب خاص بالشخص */
 async function perms_(env, me) {
-  if (me.role === 'owner') return null;
+  if (TOP_(me.role)) return null;
   let base = PDEF_[me.role] || [];
   try { const o = JSON.parse(await kget(env, 'perm_cfg') || '{}'); if (o && Array.isArray(o[me.role])) base = o[me.role].filter(g => Object.hasOwn(PGRP_, g)); } catch (e) {}
   const s = new Set(base);
@@ -392,6 +394,7 @@ async function doPost(env, request) {
 /* ============ الأدوار ودخول الإدارة (Code-3 07-roles-login) ============ */
 const ROLES = {
   owner: ['*'],
+  admin: ['*'],
   chief: ['getAll', 'ver', 'stats', 'saveArticle', 'delArticle', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'upload', 'sendNotice', 'delNotice', 'fbPost', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
   editor: ['getAll', 'ver', 'saveArticle', 'upload'],
   moderator: ['getAll', 'ver', 'setStatus', 'subEdit', 'delRow', 'replyComment', 'comList', 'comDel', 'comSet', 'comReply', 'members', 'memInfo', 'memBan', 'msgThreads', 'msgThread', 'msgReply'],
@@ -563,6 +566,13 @@ async function settingsH_(env, p, me) {
       const r = me.role, ps = me.ps, has = g => !ps || ps.has(g), o = { role: r, name: me.name, v: await aver_(env), perms: ps ? [...ps] : ['*'] };
       if (has('ads')) o.cfg = await cfg_(env);
       if (has('arts') || has('pub')) o.arts = (await all(env, 'SELECT * FROM "المقالات" ORDER BY _rowid')).map(obj_);
+      if (has('arts') || has('pub')) { /* عدد التفاعلات والتعليقات المعتمدة والمشاركات لكل مقال: [تفاعلات، تعليقات، مشاركات] */
+        const st = {}, at = id => st[id] || (st[id] = [0, 0, 0]);
+        (await all(env, 'SELECT id, COUNT(*) AS n FROM "التفاعلات" GROUP BY id')).forEach(r => { at(String(r.id))[0] = r.n; });
+        (await all(env, `SELECT ref, COUNT(*) AS n FROM "التعليقات" WHERE status = 'معتمد' GROUP BY ref`)).forEach(r => { at(String(r.ref))[1] = r.n; });
+        (await all(env, `SELECT k, v FROM kv WHERE k GLOB 'sh[0-9]*'`)).forEach(r => { at(String(r.k).slice(2))[2] = parseInt(r.v, 10) || 0; });
+        o.ast = st;
+      }
       if (has('subs')) o.subs = await withRow_(env, 'المشاركات', SUBC.concat(['media', 'pend', 'art']));
       if (has('coms')) o.coms = await withRow_(env, 'التعليقات', COMC);
       if (has('stats')) {
@@ -587,7 +597,7 @@ async function settingsH_(env, p, me) {
     case 'saveConfig': {
       if (!p.cfg || typeof p.cfg !== 'object') return J({ error: 'bad request' });
       let c = p.cfg;
-      if (me.role !== 'owner') { c = await cfg_(env); c.ads = p.cfg.ads; }
+      if (!TOP_(me.role)) { c = await cfg_(env); c.ads = p.cfg.ads; }
       await kset(env, 'cfg', JSON.stringify(c), 0);
       return J({ ok: 1 });
     }
@@ -798,7 +808,8 @@ async function membersH_(env, p, me) {
     }
     case 'memBan': {
       const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
-      if (m.role !== 'member' && me.role !== 'owner') return J({ error: 'لا يمكن حظر عضو من فريق الإدارة' });
+      if (m.role === 'owner' && me.role !== 'owner') return J({ error: 'لا يمكن حظر حساب المالك' });
+      if (m.role !== 'member' && !TOP_(me.role)) return J({ error: 'لا يمكن حظر عضو من فريق الإدارة' });
       if (m.status === 'محذوف' && m.name === 'محذوف' && !m.delat) return J({ error: 'الحساب مُسح نهائيًا ولا يمكن استعادته' });
       await ensureMemCols_(env);
       await run(env, 'UPDATE "الأعضاء" SET status = ?, delat = ? WHERE uid = ?', p.ban ? 'محظور' : 'نشط', '', m.uid);
@@ -809,7 +820,7 @@ async function membersH_(env, p, me) {
     case 'memRestrict': case 'memUnrestrict': {
       const k = String(p.kind || ''); if (!Object.hasOwn(RS_KINDS_, k)) return J({ error: 'bad request' });
       const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
-      if (m.role === 'owner' || (m.role !== 'member' && me.role !== 'owner')) return J({ error: 'لا يمكن تقييد عضو من فريق الإدارة' });
+      if (m.role === 'owner' || (m.role !== 'member' && !TOP_(me.role))) return J({ error: 'لا يمكن تقييد عضو من فريق الإدارة' });
       if (m.status === 'محذوف') return J({ error: 'الحساب موقوف أو محذوف' });
       await ensureMemCols_(env);
       if (p.action === 'memUnrestrict') {
@@ -822,11 +833,12 @@ async function membersH_(env, p, me) {
     }
     case 'memRole': {
       const m = await mem_(env, p.uid); if (!m || ['member'].concat(STAFF_).indexOf(p.role) < 0) return J({ error: 'bad request' });
+      if (m.role === 'owner') return J({ error: 'لا يمكن تغيير دور المالك' });
       await run(env, 'UPDATE "الأعضاء" SET role = ? WHERE uid = ?', p.role, m.uid);
       return J({ ok: 1 });
     }
     case 'memDel': {
-      if (me.role !== 'owner') return J({ error: 'الحذف للمالك فقط' });
+      if (!TOP_(me.role)) return J({ error: 'الحذف للمالك والمدير فقط' });
       const m = await mem_(env, p.uid); if (!m) return J({ error: 'العضو غير موجود' });
       if (m.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك' });
       /* حذف ناعم: يُوقَف الحساب فقط (الحالة «محذوف») وتبقى مشاركاته ورسائله وتعليقاته وتفاعلاته كما هي */
@@ -842,7 +854,7 @@ const ovKey_ = p => 'up_' + (p.kind === 'a' ? 'a_' + String(p.u || '').toLowerCa
 const pgf_ = a => (Array.isArray(a) ? a : []).filter(g => Object.hasOwn(PGRP_, g));
 async function permH_(env, p, me) {
   if (['permGet', 'permSave', 'ovGet', 'ovSave'].indexOf(p.action) < 0) return;
-  if (me.role !== 'owner') return J({ error: 'للمالك فقط' });
+  if (!TOP_(me.role)) return J({ error: 'للمالك والمدير فقط' });
   switch (p.action) {
     case 'permGet': {
       let sv = {}; try { sv = JSON.parse(await kget(env, 'perm_cfg') || '{}') || {}; } catch (e) {}
@@ -872,6 +884,7 @@ async function staffH_(env, p, me) {
       const u = String(p.u || '').trim().toLowerCase();
       if (!/^[a-z0-9_.-]{3,30}$/.test(u) || u === 'admin' || !Object.hasOwn(ROLES, p.role)) return J({ error: 'اسم المستخدم (3 أحرف إنجليزية فأكثر) أو الدور غير صالح' });
       const active = p.active === 'لا' ? 'لا' : 'نعم', name = p.name || u;
+      if (me.role !== 'owner') { if (p.role === 'owner') return J({ error: 'لا يمكن إنشاء حساب مالك' }); const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = ?', u); if (t && t.role === 'owner') return J({ error: 'لا يمكن تعديل حساب المالك' }); }
       if (p.pass) {
         if (String(p.pass).length < 8) return J({ error: 'كلمة السر 8 أحرف على الأقل' });
         const salt = crypto.randomUUID(), pw = salt + ':' + await hash_(salt, String(p.pass));
@@ -886,6 +899,7 @@ async function staffH_(env, p, me) {
       return J({ ok: 1 });
     }
     case 'delUser':
+      if (me.role !== 'owner') { const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = lower(?)', String(p.u)); if (t && t.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك' }); }
       await run(env, 'DELETE FROM "المستخدمين" WHERE lower(username) = lower(?)', String(p.u));
       return J({ ok: 1 });
   }
@@ -898,7 +912,7 @@ class VErr extends Error {}
 const pubMe_ = async (m, env) => {
   let acts = [];
   if (m.role !== 'member' && Object.hasOwn(ROLES, m.role)) {
-    if (m.role === 'owner') acts = ['*'];
+    if (TOP_(m.role)) acts = ['*'];
     else { const ps = await perms_(env, { role: m.role, k: 'm_' + m.uid }); acts = ['getAll', 'ver']; for (const g of ps) for (const x of PGRP_[g]) if (acts.indexOf(x) < 0) acts.push(x); }
   }
   return { name: m.name, avatar: m.avatar, role: m.role, h: await uh_(m.uid), acts, rs: m.rs || {} };
