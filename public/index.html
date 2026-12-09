@@ -498,7 +498,7 @@ function clean(h){const d=new DOMParser().parseFromString("<body>"+h,"text/html"
 const rich=s=>/<[a-z][\s\S]*>/i.test(String(s??""))?clean(String(s)):String(s??"").split(/\n+/).filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join("");
 function gate(){document.body.classList.remove("home");const A=AU(),key=[A.google,A.fb,A.fire,A.fdomain,A.noEmail,A.hideEmail,A.phone,A.hidePhone,A.cc].map(x=>x||"").join("|");const g=$("#gt");if(g&&g.dataset.k===key)return;
  const inApp=matchMedia("(display-mode:standalone)").matches||navigator.standalone;
- app.innerHTML=`<div class="note lg" id="gt" data-k="${esc(key)}" style="padding:30px 18px">${lgHead("أهلاً بك في "+(CFG.name||"مناسبات صراوة"),"سجّل الدخول لتصفح الموقع، فالمحتوى للأعضاء فقط.")}${lgBody()}${inApp?"":'<p style="margin:14px 0 0"><button class="btn o" onclick="inst()">تثبيت التطبيق على الهاتف</button></p>'}<p class="mu lgn">بالدخول توافق على حفظ اسمك وصورتك وبريدك أو رقم هاتفك. <a href="privacy.html" style="text-decoration:underline">سياسة الخصوصية</a></p></div>`;
+ app.innerHTML=`<div class="note lg" id="gt" data-k="${esc(key)}" style="padding:30px 18px">${lgHead("أهلاً بك في "+(CFG.name||"مناسبات صراوة"),"سجّل الدخول لتصفح الموقع، فالمحتوى للأعضاء فقط.")}${lgBody()}${inApp?"":'<p style="margin:14px 0 0"><button class="btn o" onclick="inst()">تثبيت التطبيق على الهاتف</button></p>'}${!inApp&&isInApp()?'<p class="mu" style="margin:12px 0 0;font-size:13px;line-height:1.8">أنت تتصفح من داخل تطبيق آخر، وقد لا يعمل تسجيل الدخول أو التثبيت بشكل صحيح. <a href="#" onclick="inst();return false" style="text-decoration:underline">افتح في المتصفح</a></p>':""}<p class="mu lgn">بالدخول توافق على حفظ اسمك وصورتك وبريدك أو رقم هاتفك. <a href="privacy.html" style="text-decoration:underline">سياسة الخصوصية</a></p></div>`;
  if(A.google)gInit();if(A.fb)fbLoad();emR();scrollTo(0,0)}
 function route(){
  document.body.classList.toggle("gate",!USER);{const c=/^#(chat-|messages$)/.test(location.hash);document.body.classList.toggle("chp",c);if(!c)document.body.style.removeProperty("--cm")}
@@ -1299,10 +1299,22 @@ pi();uInit();{const c=ls("cache");if(c&&c.length){DATA=dSort(c);LOADED=1}}applyC
 setInterval(refresh,60000);addEventListener("online",refresh);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 /* ===== PWA: التثبيت وملف الخدمة ===== */
 let dp;const ib=()=>$("#inst"),isApp=()=>matchMedia("(display-mode:standalone)").matches||navigator.standalone;
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();dp=e});
-addEventListener("appinstalled",()=>{dp=null;ib().hidden=true;tst("تم تثبيت التطبيق")});
-function inst(){if(dp){const d=dp;dp=null;d.prompt();d.userChoice.catch(()=>{});return}
- const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);tst(ios?"من زر المشاركة اختر: إضافة إلى الشاشة الرئيسية":"من قائمة المتصفح (⋮) اختر: تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية",6000)}
+/* ما يُكتشف هنا دوال (لا ثوابت) كي تعمل حتى لو استُدعيت قبل هذا السطر */
+function isIOS(){const u=navigator.userAgent;return/iphone|ipad|ipod/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)}
+function isAnd(){return/android/i.test(navigator.userAgent)}
+/* متصفحات التطبيقات الداخلية (فيسبوك، ماسنجر، إنستجرام، تيك توك، لاين، واتساب/WebView...) لا تدعم التثبيت */
+function isInApp(){const u=navigator.userAgent;return/FBAN|FBAV|FB_IAB|FBIOS|FBSS|Messenger|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Bytedance|Snapchat|Twitter|Pinterest|LinkedInApp|GSA\/|; wv\)/i.test(u)||(isIOS()&&!/Safari\//.test(u))}
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();dp=e;const b=ib();if(b)b.hidden=false});
+addEventListener("appinstalled",()=>{dp=null;const b=ib();if(b)b.hidden=true;tst("تم تثبيت التطبيق")});
+/* فتح الصفحة في متصفح الهاتف الخارجي: أندرويد عبر intent (يعود لنفس الصفحة إن لم يوجد كروم)، وآيفون لا يسمح بذلك فننسخ الرابط */
+function openExt(){const u=location.href.split("#")[0];shx();if(isAnd()){try{location.href="intent://"+u.replace(/^https?:\/\//,"")+"#Intent;scheme="+location.protocol.replace(":","")+";package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(u)+";end";return}catch(e){}}cp(u)}
+function instHelp(){const ia=isInApp(),ios=isIOS(),and=isAnd();
+ const m=ia?(ios?"أنت تتصفح من داخل تطبيق آخر (مثل فيسبوك) ولا يدعم التثبيت. اضغط على ⋯ أو أيقونة المتصفح ثم اختر «فتح في Safari»، ثم من Safari اضغط زر المشاركة واختر «إضافة إلى الشاشة الرئيسية».":"أنت تتصفح من داخل تطبيق آخر (مثل فيسبوك) ولا يدعم التثبيت. افتح الموقع في متصفح الهاتف ثم اضغط «تثبيت التطبيق».")
+  :ios?"اضغط زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».":"من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+ sheet(`<div class="shh"><b>تثبيت التطبيق</b><button class="ib" onclick="shx()" aria-label="إغلاق">✕</button></div><p class="mu" style="line-height:1.9;margin:8px 0 12px">${m}</p>${ia&&and?'<button class="ob" onclick="openExt()">🌐 فتح في المتصفح</button>':""}${ia?'<button class="ob" onclick="cp();shx()">🔗 نسخ رابط الموقع</button>':""}`)}
+function inst(){if(isApp()){tst("التطبيق مثبّت بالفعل");return}
+ if(dp){const d=dp;dp=null;d.prompt();d.userChoice.catch(()=>{});return}
+ instHelp()}
 if(isApp())ib().hidden=true;
 if("serviceWorker"in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js").then(r=>{setInterval(()=>r.update(),3600000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}).catch(()=>{});navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had)location.reload()})}
 
