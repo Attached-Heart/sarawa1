@@ -1,8 +1,8 @@
 /* ============================================================
    functions/media/[key].js — تقديم الصور والفيديو المرفوعة
    المفاتيح: <uuid>.jpg | .mp4 | .webm
-   الصور: R2 إن وُجد ربط MEDIA وإلا جدول media في D1.
-   الفيديو: أجزاء base64 في جدول media_v داخل D1، مع دعم Range (ضروري لتشغيل الفيديو وتقديمه في iPhone).
+   الصور والفيديو: R2 أولاً إن وُجد ربط MEDIA، ثم الرجوع لـD1 للملفات القديمة (media / media_v).
+   فيديو D1: أجزاء base64 في جدول media_v، مع دعم Range (ضروري لتشغيل الفيديو وتقديمه في iPhone).
    ============================================================ */
 const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|mp4|webm)$/;
 const TYPES = { jpg: 'image/jpeg', mp4: 'video/mp4', webm: 'video/webm' };
@@ -37,23 +37,40 @@ async function serveVideo(ctx, key, ext, withBody) {
   return new Response(out, { status, headers: h });
 }
 
+/* R2: الصور والفيديو، مع دعم Range الأصلي (ضروري لتشغيل الفيديو في iPhone) */
+async function fromR2(ctx, key, ext, withBody) {
+  const { env, request } = ctx;
+  const h = new Headers(hdr(ext)); h.set('accept-ranges', 'bytes');
+  if (!withBody) {
+    const o = await env.MEDIA.head(key); if (!o) return null;
+    if (o.httpEtag) h.set('etag', o.httpEtag);
+    h.set('content-length', String(o.size));
+    return new Response(null, { status: 200, headers: h });
+  }
+  const wantRange = !!request.headers.get('range');
+  let o;
+  try { o = await env.MEDIA.get(key, wantRange ? { onlyIf: request.headers, range: request.headers } : { onlyIf: request.headers }); }
+  catch (e) { o = await env.MEDIA.get(key, { onlyIf: request.headers }); }
+  if (!o) return null;
+  if (o.httpEtag) h.set('etag', o.httpEtag);
+  if (!('body' in o) || o.body == null) return new Response(null, { status: 304, headers: h });
+  if (wantRange && o.range) {
+    const off = o.range.offset != null ? o.range.offset : 0, len = o.range.length != null ? o.range.length : o.size - off;
+    h.set('content-range', 'bytes ' + off + '-' + (off + len - 1) + '/' + o.size); h.set('content-length', String(len));
+    return new Response(o.body, { status: 206, headers: h });
+  }
+  h.set('content-length', String(o.size));
+  return new Response(o.body, { status: 200, headers: h });
+}
+
 async function serve(ctx, withBody) {
   const { env, params, request } = ctx;
   const key = String(Array.isArray(params.key) ? params.key[0] : params.key || '');
   if (!KEY_RE.test(key)) return new Response('Not found', { status: 404 });
   const ext = key.split('.').pop();
-  if (ext !== 'jpg') return serveVideo(ctx, key, ext, withBody);
+  if (env.MEDIA) { const r = await fromR2(ctx, key, ext, withBody); if (r) return r; }   /* الجديد في R2 */
+  if (ext !== 'jpg') return serveVideo(ctx, key, ext, withBody);                         /* القديم في D1 */
   const HDR = hdr('jpg');
-  if (env.MEDIA) {
-    const obj = await env.MEDIA.get(key, { onlyIf: request.headers });
-    if (obj) {
-      const h = new Headers(HDR);
-      if (obj.httpEtag) h.set('etag', obj.httpEtag);
-      if (!('body' in obj) || obj.body == null) return new Response(null, { status: 304, headers: h });
-      if (obj.size != null) h.set('content-length', String(obj.size));
-      return new Response(withBody ? obj.body : null, { status: 200, headers: h });
-    }
-  }
   if (!env.DB) return new Response('Not found', { status: 404 });
   const etag = '"' + key + '"', h = new Headers(HDR); h.set('etag', etag);
   if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: h });

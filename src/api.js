@@ -778,7 +778,7 @@ async function erase_(env, uid) {
   /* العضو المحظور يبقى له المعرّف وحالة الحظر فقط */
   st.push(m.status === 'محظور' ? D(`UPDATE "الأعضاء" SET name = 'محذوف', email = '', avatar = '', avc = '', avp = '', bio = '', birth = '', fb = '', gl = '', role = 'member' WHERE uid = ?`, String(uid)) : D('DELETE FROM "الأعضاء" WHERE uid = ?', String(uid)));
   await env.DB.batch(st); /* ذرّي */
-  const om = MEDIA_AV_.exec(S_(av0 && av0.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
+  const om = MEDIA_AV_.exec(S_(av0 && av0.avc)); if (om) { try { await mediaDel_(env, om[1]); } catch (e) {} }
   const v = await ver_(env), keys = ['rxall'];
   refs.forEach(id => keys.push('rx' + id, 'cm' + id + '@' + v));
   await kdel(env, ...keys);
@@ -1179,12 +1179,12 @@ async function setAvatar_(env, p) {
   else {
     k = String(p.key || '').split('?')[0].split('/').pop();
     if (!MEDIA_KEY_.test(k) || !/\.jpg$/.test(k)) return J({ error: 'ملف غير صالح' });
-    if (!await one(env, 'SELECT 1 AS x FROM media WHERE k = ?', k)) return J({ error: 'تعذّر العثور على الصورة المرفوعة، أعد المحاولة' });
+    if (!await mediaHas_(env, k)) return J({ error: 'تعذّر العثور على الصورة المرفوعة، أعد المحاولة' });
     url = avc = p.__origin + '/media/' + k;
   }
   const avp = S_(x.avp) || (S_(x.avc) ? '' : S_(x.avatar));
   await run(env, 'UPDATE "الأعضاء" SET avatar = ?, avc = ?, avp = ? WHERE uid = ?', url, avc, avp, String(m.uid));
-  const old = MEDIA_AV_.exec(S_(x.avc)); if (old && old[1] !== k) { try { await run(env, 'DELETE FROM media WHERE k = ?', old[1]); } catch (e) {} }
+  const old = MEDIA_AV_.exec(S_(x.avc)); if (old && old[1] !== k) { try { await mediaDel_(env, old[1]); } catch (e) {} }
   await run(env, 'UPDATE "التعليقات" SET avatar = ? WHERE uid = ?', url, await uh_(m.uid)); await bump_(env);
   return J({ ok: 1, me: await pubMe_(await mem_(env, m.uid), env) });
 }
@@ -1295,7 +1295,7 @@ async function purge_(env, uid) {
   ];
   await env.DB.batch(st); /* ذرّي */
   try { await kdel(env, 'adel_' + uid); } catch (e) {}
-  const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await run(env, 'DELETE FROM media WHERE k = ?', om[1]); } catch (e) {} }
+  const om = MEDIA_AV_.exec(S_(x.avc)); if (om) { try { await mediaDel_(env, om[1]); } catch (e) {} }
   await refreshNames_(env, uid);
 }
 /* دخول عضو حذف حسابه بنفسه خلال مهلة الـ30 يومًا = استرجاع الحساب تلقائيًا.
@@ -1390,6 +1390,15 @@ let reqReady_ = false;
 /* الإيقاف من لوحة التحكم: cfg.mediaChat (الرسائل) و cfg.mediaPosts (المشاركات) — الافتراضي مفعّل، والقيمة 0 توقفه */
 const MEDIA_ON_ = (c, k) => { const v = c && c[k]; return v === undefined || (+v !== 0 && v !== ''); };
 const MEDIA_KEY_ = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|mp4|webm)$/;
+/* وجود ملف مرفوع وحذفه: R2 إن وُجد الربط MEDIA، مع الرجوع لـD1 للملفات القديمة */
+const mediaHas_ = async (env, k) => {
+  if (env.MEDIA) { try { if (await env.MEDIA.head(k)) return true; } catch (e) {} }
+  return !!(/\.jpg$/.test(k) ? await one(env, 'SELECT 1 AS x FROM media WHERE k = ?', k) : await one(env, 'SELECT 1 AS x FROM media_v WHERE k = ? AND n = 0', k));
+};
+const mediaDel_ = async (env, k) => {
+  if (env.MEDIA) { try { await env.MEDIA.delete(k); } catch (e) {} }
+  try { await run(env, /\.jpg$/.test(k) ? 'DELETE FROM media WHERE k = ?' : 'DELETE FROM media_v WHERE k = ?', k); } catch (e) {}
+};
 const IMG_MAX_ = 1400000;            /* بايت بعد الفك: صف D1 حده 2MB */
 const VID_MAX_ = 4 * 1024 * 1024;    /* الفيديو يُقسَّم إلى أجزاء في media_v */
 const VCH_CHARS_ = 699048;           /* طول جزء base64 (= 524286 بايت) — يجب أن يطابق VCH في media.js */
@@ -1453,7 +1462,7 @@ async function mediaKeys_(env, v, flag, max) {
   for (const x of a) {
     const k = String(x || '').split('?')[0].split('/').pop();
     if (!MEDIA_KEY_.test(k) || list.indexOf(k) >= 0) return { err: 'ملف غير صالح' };
-    const ex = /\.jpg$/.test(k) ? await one(env, 'SELECT 1 AS x FROM media WHERE k = ?', k) : await one(env, 'SELECT 1 AS x FROM media_v WHERE k = ? AND n = 0', k);
+    const ex = await mediaHas_(env, k);
     if (!ex) return { err: 'تعذّر العثور على الملف المرفوع، أعد المحاولة' };
     list.push(k);
   }
@@ -1483,11 +1492,15 @@ export async function onUpload(ctx) {
     if (!isJ && !isM && !isW) return J({ error: 'نوع الملف غير مدعوم (صورة أو فيديو mp4/webm)' }, 400);
     if (forAv && !isJ) return J({ error: 'الصورة الشخصية يجب أن تكون صورة JPEG' }, 400);
     if (forAv && size > 400000) return J({ error: 'الصورة كبيرة جداً' }, 413);
-    if (isJ && size > IMG_MAX_) return J({ error: 'الصورة كبيرة جداً' }, 413);
+    if (isJ && size > (env.MEDIA ? 6000000 : IMG_MAX_)) return J({ error: 'الصورة كبيرة جداً' }, 413);
     if (!isJ && size > VID_MAX_) return J({ error: 'الفيديو أكبر من ' + (VID_MAX_ / 1048576) + ' ميغابايت' }, 413);
     await ensureMedia_(env);
     const key = crypto.randomUUID() + (isJ ? '.jpg' : isM ? '.mp4' : '.webm'), now = new Date().toISOString();
-    if (isJ) await run(env, 'INSERT INTO media(k, data, created) VALUES(?, ?, ?)', key, b, now);
+    if (env.MEDIA) { /* R2: يُخزَّن الملف الفعلي (بايتات) لا base64 */
+      const bytes = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
+      await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: isJ ? 'image/jpeg' : isM ? 'video/mp4' : 'video/webm' } });
+    }
+    else if (isJ) await run(env, 'INSERT INTO media(k, data, created) VALUES(?, ?, ?)', key, b, now);
     else {
       try { for (let n = 0, i = 0; i < b.length; n++, i += VCH_CHARS_) await run(env, 'INSERT INTO media_v(k, n, size, data, created) VALUES(?, ?, ?, ?, ?)', key, n, size, b.slice(i, i + VCH_CHARS_), now); }
       catch (e) { try { await run(env, 'DELETE FROM media_v WHERE k = ?', key); } catch (x) {} throw e; }
@@ -1823,4 +1836,45 @@ export async function onRequest(ctx) {
     console.error('API error:', e && (e.stack || e.message || e));
     return J({ error: 'server error' }, 500);
   }
+}
+
+/* ============================================================
+   نقل الصور والفيديو القديمة من D1 إلى R2 تدريجياً.
+   يُستدعى من cron (كل 10 دقائق) ينقل كل الوسائط دفعة واحدة، ثم يتوقف نهائياً عند الانتهاء.
+   لا يحذف من D1 إلا بعد التأكد أن حجم الملف في R2 يطابق الأصل.
+   ============================================================ */
+export async function migrateMedia_(env) {
+  if (!env.MEDIA || !env.DB) return;
+  if (await kget(env, 'r2mig_done')) return;
+  await ensureMedia_(env);
+  const dec = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  let budget = 64 * 1024 * 1024, moved = 0;   /* كل شيء دفعة واحدة */
+  const imgs = (await env.DB.prepare('SELECT k FROM media LIMIT 500').all()).results || [];
+  for (const r of imgs) {
+    if (budget <= 0) break;
+    const row = await one(env, 'SELECT data FROM media WHERE k = ?', r.k); if (!row) continue;
+    const bytes = dec(row.data);
+    await env.MEDIA.put(r.k, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+    const h = await env.MEDIA.head(r.k);
+    if (h && h.size === bytes.length) { await run(env, 'DELETE FROM media WHERE k = ?', r.k); moved++; }
+    budget -= bytes.length;
+  }
+  const vids = (await env.DB.prepare('SELECT k, size FROM media_v WHERE n = 0 LIMIT 100').all()).results || [];
+  for (const v of vids) {
+    if (budget <= 0) break;
+    const size = Number(v.size), out = new Uint8Array(size), CH = 524286;
+    let got = 0;
+    for (let n = 0; n * CH < size; n++) {
+      const row = await one(env, 'SELECT data FROM media_v WHERE k = ? AND n = ?', v.k, n);
+      if (!row) break;
+      const u = dec(row.data); out.set(u, n * CH); got += u.length;
+    }
+    if (got !== size) { console.error('migrateMedia_: ناقص', v.k, got, size); continue; }
+    await env.MEDIA.put(v.k, out, { httpMetadata: { contentType: /\.webm$/.test(v.k) ? 'video/webm' : 'video/mp4' } });
+    const h = await env.MEDIA.head(v.k);
+    if (h && h.size === size) { await run(env, 'DELETE FROM media_v WHERE k = ?', v.k); moved++; }
+    budget -= size;
+  }
+  if (!imgs.length && !vids.length) await kset(env, 'r2mig_done', '1');
+  if (moved) console.log('migrateMedia_: نُقل', moved, 'ملف إلى R2');
 }
