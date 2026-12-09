@@ -720,7 +720,7 @@ Object.assign(IC,{user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6
 let USER=ls("sr_u");
 const AU=()=>CFG.auth||{},emOn=()=>!!AU().fire&&AU().noEmail!=="نعم",emShow=()=>emOn()&&AU().hideEmail!=="نعم",phOn=()=>!!AU().fire&&!!AU().fdomain&&AU().phone==="نعم",phShow=()=>phOn()&&AU().hidePhone!=="نعم",hasAuth=()=>!!(AU().google||AU().fb||emShow()||phShow()),cReq=()=>true,can=a=>!!(USER&&USER.acts&&(USER.acts[0]==="*"||USER.acts.includes(a)));
 let LOCKED=0;const TQ=()=>USER?"&token="+encodeURIComponent(USER.token):"",rxReq=()=>true;
-const RLN={member:"عضو",moderator:"مشرف",editor:"محرر",chief:"رئيس تحرير",owner:"مالك",ads:"مسؤول إعلانات"},lrm=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const RLN={member:"عضو",moderator:"مشرف",editor:"محرر",chief:"رئيس تحرير",owner:"مالك",admin:"مدير",ads:"مسؤول إعلانات"},lrm=k=>{try{localStorage.removeItem(k)}catch(e){}};
 /* الرتبة تظهر لفريق الإدارة فقط، وآخر ظهور نصًّا مقروءًا */
 const rl=()=>USER&&USER.acts&&USER.acts.length?(RLN[USER.role]||""):"",seenT=s=>{const t=Date.parse(s);if(!t)return"";if(Date.now()-t<3e5)return"متصل الآن";const d=new Date(t);return(new Date().toDateString()===d.toDateString()?"اليوم":d.toLocaleDateString("ar-EG",{day:"numeric",month:"short"}))+" "+d.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"})};
 const avH=x=>{const u=img(x.av||x.avatar);return u?`<img src="${u}" alt="" referrerpolicy="no-referrer" loading="lazy">`:esc([...String(x.name||"؟")][0])};
