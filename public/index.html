@@ -638,29 +638,34 @@ const x=document.createElement("button");x.className="ib fwx";x.setAttribute("ar
 d.append(a,x);w.prepend(d);while(w.children.length>3)w.lastChild.remove();setTimeout(()=>d.remove(),o.ms||8000)}
 function ntoast(h,m){fwShow({t:m,go:h})}
 /* ===== إشعارات الإدارة ===== */
+/* إشعار ترحيبي واحد للمستخدم الجديد عند أول فتح للموقع (بدل أي إشعارات قديمة) */
+function nWelcome(){if(ls("nw"))return;ls("nw",1);if(ls("ns")||ls("nas")||(ls("nt")||[]).length)return;let nm="مناسبات صراوة";try{nm=CFG.name||nm}catch(e){}
+ const t="أهلاً بك في "+nm,b="أكمل ملفك الشخصي، وتصفّح الموضوعات والأقسام المختلفة لتصلك الأخبار التي تهمك.";
+ NT=[{id:"mwelcome",t,b,l:"",d:new Date().toISOString(),s:"من الإدارة",adm:1,w:1,r:0}];nSave();
+ setTimeout(()=>{try{fwShow({t,b:"أكمل ملفك الشخصي وتصفّح الموضوعات المختلفة",go:"#n-welcome",ms:10000})}catch(e){}},2000)}
 let ADML=ls("nl")||[];
 view.anotice=id=>{const f=ADML.find(n=>String(n.id)===String(id)),x=NT.find(n=>n.id==="m"+id)||(f&&{id:"m"+f.id,t:f.t,b:f.b,l:f.l,d:f.d});
  if(!x){nAdm().then(()=>{if(location.hash==="#n-"+id&&ADML.some(n=>String(n.id)===String(id)))rr()});return`<div class="note">الإشعار غير متاح الآن. <a href="#notifications">العودة للإشعارات</a></div>`}
  nRead("m"+id);const lk=safeL(x.l),ex=/^https?:/i.test(lk),lb=ex?"فتح الرابط":/^#a-/.test(lk)?"قراءة الخبر":/^#s-/.test(lk)?"فتح القسم":"فتح الصفحة",
  body=esc(x.b||"").split(/\n+/).filter(Boolean).map(p=>`<p>${p.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}</p>`).join("");
- return`<article class="art"><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='notifications'">رجوع</button></div><span class="tag">من الإدارة</span><h1>${esc(x.t)}</h1><div class="meta"><span>${tm(x.d)}</span></div><div class="rich">${body||'<p class="mu">لا يوجد نص إضافي.</p>'}</div>${lk?`<p><a class="btn g" href="${esc(lk)}"${ex?' target="_blank" rel="noopener"':""}>${lb}</a></p>`:""}</article>`};
+ return`<article class="art"><div class="tools"><button class="ib" onclick="history.length>1?history.back():location.hash='notifications'">رجوع</button></div><span class="tag">من الإدارة</span><h1>${esc(x.t)}</h1><div class="meta"><span>${tm(x.d)}</span></div><div class="rich">${body||'<p class="mu">لا يوجد نص إضافي.</p>'}</div>${lk?`<p><a class="btn g" href="${esc(lk)}"${ex?' target="_blank" rel="noopener"':""}>${lb}</a></p>`:""}${x.w?`<p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn g" href="${USER&&!USER.adm?"#profile":"#home"}"${USER&&!USER.adm?"":` onclick="ul();return false"`}>استكمال الملف الشخصي</a><a class="btn o" href="#sections">تصفّح الموضوعات</a></p>`:""}</article>`};
 const safeL=l=>/^https?:\/\//i.test(l||"")||/^#[\w-]+$/.test(l||"")?l:"";
 function ntItem(x){const g=String(x.go||""),lk=x.go?"#"+x.go:x.adm?"#n-"+String(x.id).slice(1):"#a-"+x.id,
  I=x.m?(g==="friends"?"users":g==="messages"?"mail":"msg"):x.adm?"bell":"news",sub=[x.s,x.d?tm(x.d):""].filter(Boolean).join(" · "),
  oc=x.m?"nmRead(this.dataset.k)":`nRead('${esc(x.id||"")}')`;
  return`<a class="item nt${x.r?"":" un"}${x.adm?" adm":""}" href="${esc(lk)}" data-k="${esc(x.k||"")}" onclick="${oc}"><span class="ni">${ic(I)}</span><div><h3>${esc(x.t)}</h3>${x.b?`<p class="mu" style="margin:2px 0;font-size:calc(14px*var(--fz))">${esc(x.b)}</p>`:""}${sub?`<small>${x.s&&!x.d?esc(x.s):sub}</small>`:""}</div></a>`}
-async function nAdm(){if(!API_URL||OFF)return;try{const L=await fetch(API_URL+"?type=notifs").then(r=>r.json());if(!Array.isArray(L))return;
+async function nAdm(){nWelcome();if(!API_URL||OFF)return;try{const L=await fetch(API_URL+"?type=notifs").then(r=>r.json());if(!Array.isArray(L))return;
  ADML=L;ls("nl",L);
  const sn=ls("nas"),first=!sn,seen=new Set((sn||[]).map(String)),fresh=L.filter(x=>!seen.has(String(x.id)));if(!first&&!fresh.length)return;
  ls("nas",[...seen,...fresh.map(x=>String(x.id))].slice(-300));
- const items=fresh.filter(x=>!first||Date.now()-new Date(x.d)<2592e5);   /* أول زيارة: آخر 3 أيام فقط وتُعتبر مقروءة */
+ const items=first?[]:fresh;   /* أول زيارة: لا نعرض أي إشعارات قديمة، فقط إشعار الترحيب */
  if(!items.length){swSeen();return}
  NT=[...items.map(x=>({id:"m"+x.id,t:x.t,b:x.b,l:x.l,d:x.d,s:"من الإدارة",adm:1,r:0})),...NT].sort((a,b)=>new Date(b.d)-new Date(a.d)).slice(0,60);nSave();swSeen();
  if(location.hash==="#notifications")rr();if(first)return;
  const one=items.length===1,x=items[0],lk="#n-"+x.id;
  if(document.hidden&&"Notification"in window&&Notification.permission==="granted"&&ls("non")!==0)nShow(one?{id:"m"+x.id,title:x.t,section:x.b,url:lk}:{id:"multi-m",title:"مناسبات صراوة",section:items.length.toLocaleString("ar-EG")+" إشعارات جديدة",url:"#notifications"});
  else ntoast(one?lk:"#notifications",one?x.t:items.length.toLocaleString("ar-EG")+" إشعارات جديدة")}catch(e){}}
-function nCheck(){if(!DATA.length)return;const sn=ls("ns");
+function nCheck(){nWelcome();if(!DATA.length)return;const sn=ls("ns");
  if(!sn){ls("ns",DATA.map(a=>String(a.id)));swSeen();return}   /* أول زيارة: لا نُغرق المستخدم بأخبار قديمة */
  const seen=new Set(sn.map(String)),nw=DATA.filter(a=>!seen.has(String(a.id)));if(!nw.length)return;
  ls("ns",[...seen,...nw.map(a=>String(a.id))].slice(-3000));swSeen();
@@ -685,7 +690,7 @@ view.notifications=()=>{setTimeout(ntLoad);const sup=nSup(),pm=nPm(),on=nIsOn(),
  return`<div class="nth"><h1>الإشعارات</h1>${items.length?`<div class="nta"><button class="btn o" onclick="nAll()"${U.length?"":" disabled"}>تعليم الكل كمقروء</button><button class="btn o" onclick="nClr()">مسح الكل</button></div>`:""}</div>${ban}`+(items.length?grp("جديد ("+U.length.toLocaleString("ar-EG")+")",U)+grp("سابقًا",R):'<div class="note nle">لا توجد إشعارات بعد. ستظهر هنا الأخبار الجديدة فور نشرها.</div>')};
 function nInit(){lrm("nsec");addEventListener("scroll",()=>{const u=$("#up");if(u)u.hidden=scrollY<700},{passive:true});
  document.addEventListener("pointerdown",e=>{const p=$("#pk");if(p&&!p.parentNode.contains(e.target))p.classList.remove("open")});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"){shx();dr(0)}});setInterval(rxAll,3e5);nAdm();setInterval(nAdm,6e4);addEventListener("online",nAdm);document.addEventListener("visibilitychange",()=>{if(!document.hidden)nAdm()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"){shx();dr(0)}});setInterval(rxAll,3e5);nWelcome();nAdm();setInterval(nAdm,6e4);addEventListener("online",nAdm);document.addEventListener("visibilitychange",()=>{if(!document.hidden)nAdm()});
  if("Notification"in window&&Notification.permission==="granted"&&ls("non")!==0)regPS();swSeen()}
 const SECI=["📰","⚡","🎉","💍","💑","👶","🏆","🕊️","👤","🌟","💼","📈","🏛️","🏦","📊","✈️","🎤","🎭","⚽","🩺","🎓","💻","🤝","🌱","❤️","🌍","🛠️","✍️","🔍","🎙️","🏢","📢","🎁","🗳️","🎬","📷","🖼️","🗄️","📝","⚙️"];
 const secI=i=>(CFG.icons&&CFG.icons[i])||SECI[i]||"",sIc=n=>{const i=SEC.findIndex(x=>norm(x)===norm(n));return i>=0?secI(i)+" ":""};
