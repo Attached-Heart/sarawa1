@@ -342,6 +342,26 @@ a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;te
 .mrk li:nth-child(n+4) .mrn{background:var(--line);color:var(--head)}
 .mrk img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}.mrt{min-width:0}.mrt b{display:block;color:var(--head);line-height:1.5}.mrt small{color:var(--mut)}.mrt svg.i{width:14px;height:14px;vertical-align:-2px}
 </style>
+<style>
+/* شرائط الرئيسية: التاريخ + مواقيت الصلاة + الطقس (تظهر في الصفحة الرئيسية فقط) */
+.strips{display:none;margin:10px 0 0}body.home:not(.gate) .strips{display:block}
+.strips [hidden]{display:none!important}
+.strips .sb{border-radius:14px;overflow:hidden;border:1px solid var(--line);font-family:Cairo,Tahoma,Arial,sans-serif}
+.date-bar{background:var(--pri);color:#fff;text-align:center;padding:8px 10px;font-size:calc(17px*var(--fz));font-weight:700;line-height:1.6;direction:rtl;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.date-bar i{font-style:normal;opacity:.6;margin:0 6px}
+.prayer-bar{background:var(--gbg);color:#fff;padding:10px 6px;display:flex;gap:2px;direction:rtl}
+.prayer-bar .pt{flex:1;min-width:0;text-align:center;padding:7px 2px;border-radius:12px;line-height:1.35;transition:background .2s}
+.prayer-bar .pt span{display:block;font-size:calc(13px*var(--fz));font-weight:600}
+.prayer-bar .pt b{display:block;font-size:calc(17px*var(--fz));font-weight:800;direction:ltr;letter-spacing:.2px}
+.prayer-bar .pt.sun{opacity:.7}
+.prayer-bar .pt.next{background:#fff;color:var(--gbg);opacity:1}
+@media(max-width:380px){.prayer-bar .pt b{font-size:calc(15px*var(--fz))}.prayer-bar .pt span{font-size:calc(12px*var(--fz))}}
+.wx-bar{background:color-mix(in srgb,var(--pri) 72%,#000);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;font-size:calc(17px*var(--fz));font-weight:700;line-height:1.6;direction:rtl;overflow:hidden}
+.wx-bar .wx-l{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.wx-bar .wx-ic{font-size:1.1em}
+.wx-bar .wx-r{direction:ltr;font-size:1em;white-space:nowrap}
+@media print{.strips{display:none!important}}
+</style>
 </head>
 <body>
 <div class="top"><div class="wrap">
@@ -357,6 +377,7 @@ a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;te
 <div class="ticker" id="tk">جارٍ التحميل...</div>
 <header><div class="wrap"><a href="#home"><h1 class="sr" id="hn">مناسبات صراوة</h1><img id="bn" src="banner.jpg" alt="مناسبات صراوة - تشارككم لحظاتكم دائما" width="1200" height="527"></a></div></header>
 <nav><div class="wrap" id="nav"></div></nav>
+<div class="strips" id="strips"><div class="wrap"><div class="sb"><div class="date-bar" id="dateBar" aria-live="polite"></div><div class="prayer-bar" id="prayerBar" aria-label="مواقيت الصلاة بتوقيت المنوفية"></div><div class="wx-bar" id="wxBar" hidden aria-live="polite"></div></div></div></div>
 <main><div class="wrap" id="app"></div></main>
 <footer id="ft"></footer>
 <button class="fab" id="up" hidden onclick="scrollTo({top:0,behavior:'smooth'})" aria-label="للأعلى"></button>
@@ -1357,6 +1378,97 @@ async function offLoad(){const j=await post({action:"appeal",at:OFFAT,op:"list"}
 async function offSend(){const x=$("#offt"),r=$("#offr"),text=x?x.value.trim():"";if(OFFB)return;if(!text){stt(r,"er","اكتب رسالتك أولاً");return}
  OFFB=1;stt(r,"",WAIT);let j;try{j=await post({action:"appeal",at:OFFAT,op:"send",text})}finally{OFFB=0}
  if(j&&j.ok){x.value="";offDraw(j.list||[]);stt($("#offr"),"ok","وصلت رسالتك للإدارة، وسنرد عليك في أقرب وقت.")}else offErr(j||{})}
+</script>
+<script>
+/* مواقيت الصلاة - أشمون / المنوفية (الهيئة المصرية العامة للمساحة: فجر 19.5° وعشاء 17.5°، عصر شافعي) */
+(function(){
+var LAT=30.2975,LNG=30.9764,TZ='Africa/Cairo';
+var ADJ={fajr:0,sunrise:0,dhuhr:0,asr:0,maghrib:0,isha:0}; /* تعديل بالدقائق لكل صلاة لو حبيت تظبطها على مواقيت المسجد */
+var NAMES=[['fajr','الفجر'],['sunrise','الشروق'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+var R=Math.PI/180;
+function sin(x){return Math.sin(x*R)}function cos(x){return Math.cos(x*R)}function tan(x){return Math.tan(x*R)}
+function acos(x){return Math.acos(x)/R}function asin(x){return Math.asin(x)/R}function atan2(y,x){return Math.atan2(y,x)/R}
+function fix(a,b){a=a-b*Math.floor(a/b);return a<0?a+b:a}
+function julian(y,m,d){if(m<=2){y-=1;m+=12}var A=Math.floor(y/100),B=2-A+Math.floor(A/4);return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+B-1524.5}
+function sunPos(jd){var D=jd-2451545,g=fix(357.529+0.98560028*D,360),q=fix(280.459+0.98564736*D,360),L=fix(q+1.915*sin(g)+0.020*sin(2*g),360),e=23.439-0.00000036*D,RA=fix(atan2(cos(e)*sin(L),cos(L))/15,24);return{decl:asin(sin(e)*sin(L)),eqt:q/15-RA}}
+function cairoNow(){
+  var p={};new Intl.DateTimeFormat('en-US',{timeZone:TZ,year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=+x.value});
+  if(p.hour===24)p.hour=0;return p;
+}
+function tzOffset(y,m,d){var h=+new Intl.DateTimeFormat('en-US',{timeZone:TZ,hour:'numeric',hour12:false}).format(new Date(Date.UTC(y,m-1,d,12)));return (h===24?0:h)-12}
+function calc(y,m,d){
+  var tz=tzOffset(y,m,d),jd=julian(y,m,d)-LNG/360,sp=sunPos(jd+0.5);
+  var noon=12+tz-LNG/15-sp.eqt;
+  function at(ang,ccw){var c=(-sin(ang)-sin(sp.decl)*sin(LAT))/(cos(sp.decl)*cos(LAT));if(c>1||c<-1)return NaN;var t=acos(c)/15;return noon+(ccw?-t:t)}
+  var asrAng=-Math.atan(1/(1+tan(Math.abs(LAT-sp.decl))))/R;
+  var r={fajr:at(19.5,1),sunrise:at(0.833,1),dhuhr:noon+1/60,asr:at(asrAng,0),maghrib:at(0.833,0)+1/60,isha:at(17.5,0)};for(var k in r)r[k]+=ADJ[k]/60;return r;
+}
+function fmt(t){var m=Math.round(t*60),h=Math.floor(m/60)%24,mm=m%60;return ((h%12)||12)+':'+(mm<10?'0':'')+mm}
+function render(){
+  var bar=document.getElementById('prayerBar');if(!bar)return;
+  try{
+    var n=cairoNow(),T=calc(n.year,n.month,n.day),now=n.hour+n.minute/60,next='fajr';
+    ['fajr','dhuhr','asr','maghrib','isha'].some(function(k){if(T[k]>now){next=k;return true}});
+    bar.innerHTML=NAMES.map(function(x){return '<div class="pt'+(x[0]==='sunrise'?' sun':'')+(x[0]===next?' next':'')+'"><span>'+x[1]+'</span><b>'+fmt(T[x[0]])+'</b></div>'}).join('');
+  }catch(e){bar.hidden=true}
+}
+render();setInterval(render,30000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+})();
+</script>
+<script>
+/* طقس أشمون - Open-Meteo (مجاني بدون مفتاح) */
+(function(){
+var URL_='https://api.open-meteo.com/v1/forecast?latitude=30.2975&longitude=30.9764&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=Africa%2FCairo&forecast_days=1',KEY='wx_ashmoun_v1',TTL=30*60*1000;
+function desc(c,day){
+  if(c===0)return day?['☀️','صافي']:['🌙','صافي'];
+  if(c===1||c===2)return day?['⛅','غائم جزئيًا']:['☁️','غائم جزئيًا'];
+  if(c===3)return['☁️','غائم'];
+  if(c===45||c===48)return['🌫️','ضباب'];
+  if(c>=51&&c<=57)return['🌦️','رذاذ'];
+  if((c>=61&&c<=67)||(c>=80&&c<=82))return['🌧️','مطر'];
+  if(c>=71&&c<=77)return['❄️','ثلج'];
+  if(c>=95)return['⛈️','عاصفة رعدية'];
+  return['🌤️','معتدل'];
+}
+function show(d){
+  var bar=document.getElementById('wxBar');if(!bar||!d)return;
+  var x=desc(d.code,d.day);
+  bar.innerHTML='<span class="wx-l"><span class="wx-ic" aria-hidden="true">'+x[0]+'</span><span>صراوة · '+d.t+'° · '+x[1]+'</span></span><span class="wx-r">↑ '+d.hi+'° ↓ '+d.lo+'°</span>';
+  bar.hidden=false;fitWx(bar);
+}
+function fitWx(el){el.style.fontSize='';var f=parseFloat(getComputedStyle(el).fontSize)||17;while(el.scrollWidth>el.clientWidth&&f>12){f-=0.5;el.style.fontSize=f+'px'}}
+addEventListener('resize',function(){var b=document.getElementById('wxBar');if(b&&!b.hidden)fitWx(b)});addEventListener('hashchange',function(){setTimeout(function(){var b=document.getElementById('wxBar');if(b&&!b.hidden)fitWx(b)},60)});
+function load(){
+  var c=null;try{c=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+  if(c)show(c.d);
+  if(c&&Date.now()-c.at<TTL)return;
+  fetch(URL_).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+    var d={t:Math.round(j.current.temperature_2m),code:j.current.weather_code,day:j.current.is_day===1,hi:Math.round(j.daily.temperature_2m_max[0]),lo:Math.round(j.daily.temperature_2m_min[0])};
+    show(d);try{localStorage.setItem(KEY,JSON.stringify({at:Date.now(),d:d}))}catch(e){}
+  }).catch(function(){});
+}
+try{var _wc=JSON.parse(localStorage.getItem(KEY)||'null');if(_wc)show(_wc.d)}catch(e){}setTimeout(load,2500);setInterval(load,TTL);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
+})();
+</script>
+<script>
+/* اليوم والتاريخ ميلادي وهجري بتوقيت القاهرة */
+(function(){
+var TZ='Africa/Cairo',HIJRI_ADJ=0; /* لو التاريخ الهجري فرق يوم عن اللي عندكم اكتب 1 أو -1 */
+function fit(el){el.style.fontSize='';var f=parseFloat(getComputedStyle(el).fontSize)||17;while(el.scrollWidth>el.clientWidth&&f>12){f-=0.5;el.style.fontSize=f+'px'}}
+function render(){
+  var el=document.getElementById('dateBar');if(!el)return;
+  try{
+    var now=new Date(),h=new Date(now.getTime()+HIJRI_ADJ*864e5);
+    var g=new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now).replace('،','');
+    var hj=new Intl.DateTimeFormat('ar-EG-u-ca-islamic-umalqura-nu-latn',{timeZone:TZ,day:'numeric',month:'long',year:'numeric'}).format(h);
+    el.innerHTML=g+' م<i>•</i>'+hj;el.hidden=false;fit(el);
+  }catch(e){el.hidden=true}
+}
+render();setInterval(render,60000);addEventListener('resize',render);addEventListener('hashchange',function(){setTimeout(render,60)});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+})();
 </script>
 </body>
 </html>
