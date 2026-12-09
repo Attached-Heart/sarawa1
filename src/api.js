@@ -121,11 +121,12 @@ const PGRP_ = {
   mview: ['members', 'memInfo'], memail: [], mban: ['memBan', 'memRestrict', 'memUnrestrict'],
   msgs: ['msgThreads', 'msgThread', 'msgReply'], ads: ['saveConfig', 'upload']
 };
+/* مرتبة من الأدنى إلى الأعلى (ترتيب الأعمدة في جدول الصلاحيات) */
 const PDEF_ = {
-  chief: ['arts', 'pub', 'coms', 'subs', 'notice', 'fb', 'stats', 'mview', 'memail', 'mban', 'msgs'],
+  ads: ['ads'],
   editor: ['arts'],
   moderator: ['coms', 'subs', 'mview', 'mban', 'msgs'],
-  ads: ['ads']
+  chief: ['arts', 'pub', 'coms', 'subs', 'notice', 'fb', 'stats', 'mview', 'memail', 'mban', 'msgs']
 };
 const has_ = (me, g) => !me.ps || me.ps.has(g);
 /* null = المالك (كل شيء). غير ذلك Set: صلاحيات الدور (من الإعدادات أو الافتراضي) + إضافات/سحب خاص بالشخص */
@@ -834,6 +835,11 @@ async function membersH_(env, p, me) {
     case 'memRole': {
       const m = await mem_(env, p.uid); if (!m || ['member'].concat(STAFF_).indexOf(p.role) < 0) return J({ error: 'bad request' });
       if (m.role === 'owner') return J({ error: 'لا يمكن تغيير دور المالك' });
+      if (me.role !== 'owner') {   /* المدير: لا يغيّر دوره ولا دور مدير مثله، ولا يمنح رتبة مدير */
+        if (me.k === 'm_' + m.uid) return J({ error: 'لا يمكنك تغيير دورك أنت' });
+        if (m.role === 'admin') return J({ error: 'لا يمكنك تغيير دور مدير مثلك' });
+        if (p.role === 'admin') return J({ error: 'منح رتبة مدير للمالك فقط' });
+      }
       await run(env, 'UPDATE "الأعضاء" SET role = ? WHERE uid = ?', p.role, m.uid);
       return J({ ok: 1 });
     }
@@ -849,12 +855,23 @@ async function membersH_(env, p, me) {
   }
 }
 
-/* ============ صلاحيات الأدوار والصلاحيات الخاصة بالأشخاص (للمالك فقط) ============ */
+/* ============ صلاحيات الأدوار والصلاحيات الخاصة بالأشخاص (التعديل للمالك فقط، والمدير يقرأ فقط) ============ */
 const ovKey_ = p => 'up_' + (p.kind === 'a' ? 'a_' + String(p.u || '').toLowerCase() : 'm_' + String(p.u || '')).slice(0, 90);
 const pgf_ = a => (Array.isArray(a) ? a : []).filter(g => Object.hasOwn(PGRP_, g));
+async function ovDeny_(env, p, me) {
+  if (me.role === 'owner') return null;
+  if (ovKey_(p) === 'up_' + me.k) return J({ error: 'لا يمكنك تعديل صلاحياتك أنت' });
+  let role = '';
+  if (p.kind === 'a') { const r = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = ?', String(p.u || '').toLowerCase()); role = r ? r.role : ''; }
+  else { const m = await mem_(env, p.u); role = m ? m.role : ''; }
+  if (role === 'owner' || role === 'admin') return J({ error: 'لا يمكنك تعديل صلاحيات من هو في رتبتك أو أعلى' });
+  return null;
+}
 async function permH_(env, p, me) {
   if (['permGet', 'permSave', 'ovGet', 'ovSave'].indexOf(p.action) < 0) return;
   if (!TOP_(me.role)) return J({ error: 'للمالك والمدير فقط' });
+  /* المدير يعدّل صلاحيات الأدوار الأدنى منه وصلاحيات الأشخاص الأدنى فقط، لا نفسه ولا مديرًا مثله */
+  if (p.action === 'ovGet' || p.action === 'ovSave') { const bad = await ovDeny_(env, p, me); if (bad) return bad; }
   switch (p.action) {
     case 'permGet': {
       let sv = {}; try { sv = JSON.parse(await kget(env, 'perm_cfg') || '{}') || {}; } catch (e) {}
@@ -884,7 +901,7 @@ async function staffH_(env, p, me) {
       const u = String(p.u || '').trim().toLowerCase();
       if (!/^[a-z0-9_.-]{3,30}$/.test(u) || u === 'admin' || !Object.hasOwn(ROLES, p.role)) return J({ error: 'اسم المستخدم (3 أحرف إنجليزية فأكثر) أو الدور غير صالح' });
       const active = p.active === 'لا' ? 'لا' : 'نعم', name = p.name || u;
-      if (me.role !== 'owner') { if (p.role === 'owner') return J({ error: 'لا يمكن إنشاء حساب مالك' }); const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = ?', u); if (t && t.role === 'owner') return J({ error: 'لا يمكن تعديل حساب المالك' }); }
+      if (me.role !== 'owner') { if (p.role === 'owner' || p.role === 'admin') return J({ error: 'إنشاء حساب مالك أو مدير للمالك فقط' }); const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = ?', u); if (t && (t.role === 'owner' || t.role === 'admin')) return J({ error: 'لا يمكن تعديل حساب المالك أو المدير' }); }
       if (p.pass) {
         if (String(p.pass).length < 8) return J({ error: 'كلمة السر 8 أحرف على الأقل' });
         const salt = crypto.randomUUID(), pw = salt + ':' + await hash_(salt, String(p.pass));
@@ -899,7 +916,7 @@ async function staffH_(env, p, me) {
       return J({ ok: 1 });
     }
     case 'delUser':
-      if (me.role !== 'owner') { const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = lower(?)', String(p.u)); if (t && t.role === 'owner') return J({ error: 'لا يمكن حذف حساب المالك' }); }
+      if (me.role !== 'owner') { const t = await one(env, 'SELECT role FROM "المستخدمين" WHERE lower(username) = lower(?)', String(p.u)); if (t && (t.role === 'owner' || t.role === 'admin')) return J({ error: 'لا يمكن حذف حساب المالك أو المدير' }); }
       await run(env, 'DELETE FROM "المستخدمين" WHERE lower(username) = lower(?)', String(p.u));
       return J({ ok: 1 });
   }
