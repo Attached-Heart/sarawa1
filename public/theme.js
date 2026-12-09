@@ -1,7 +1,7 @@
 /* theme.js — يطبّق على الصفحات الثابتة (الخصوصية، الشروط، حذف البيانات) نفس ثيم الموقع:
    الوضع الليلي (dk) ولون التطبيق (ac) وحجم الخط (fz) من نفس مفاتيح localStorage التي يستخدمها index.html */
 (function () {
-  var AC = { green: "#1f8f5f", emerald: "#2e7d32", olive: "#6b8e23", teal: "#0f8b8d", sky: "#0288d1", blue: "#1d6fd8", indigo: "#3949ab", violet: "#7c4dff", purple: "#8e24aa", rose: "#d6336c", crimson: "#ad1457", red: "#c62828", orange: "#d9480f", gold: "#b7791f", brown: "#795548", slate: "#455a64" };
+  var AC = { green: "#1f8f5f", emerald: "#2e7d32", olive: "#6b8e23", teal: "#0f8b8d", sky: "#0288d1", blue: "#1d6fd8", indigo: "#3949ab", violet: "#7c4dff", purple: "#8e24aa", rose: "#d6336c", crimson: "#ad1457", red: "#c62828", orange: "#d9480f", gold: "#b7791f", brown: "#795548", slate: "#455a64", mint: "#12a37f", cyan: "#0097a7", navy: "#1a4a8a", royal: "#2f55d4", lavender: "#6f5fd0", pink: "#e0407b", coral: "#e0533d", copper: "#b4572f", maroon: "#7b1e2e", wine: "#6a1b4d", forest: "#1b5e20", lime: "#558b2f", sand: "#8d7a4f", charcoal: "#2b2f36" };
   var FZ = [.85, .92, 1, 1.15, 1.32], de = document.documentElement;
   function g(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   var d = g("dk");

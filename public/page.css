@@ -1,6 +1,6 @@
 /* page.css — تنسيق الصفحات الثابتة (الخصوصية، الشروط، حذف البيانات) بنفس ألوان وخطوط الموقع */
-:root{--bg:#fcf8e6;--card:#fffdf4;--ink:#2a2410;--head:#5a3a08;--mut:#7a6f4c;--pri:#9a6208;--acc:#e8ad1c;--grn:#3f7d2c;--gbg:#3f7d2c;--line:#ecdfae;--fz:1;color-scheme:light}
-html.dark{--bg:#17190c;--card:#23260f;--ink:#f6efd6;--head:#f2d46a;--mut:#bdb99a;--pri:#8a5f0a;--grn:#9bd06f;--gbg:#2f5c20;--line:#3d4220;color-scheme:dark}
+:root{--bg:#eff5fc;--card:#f8fbfe;--ink:#1a2230;--head:#103d77;--mut:#506988;--pri:#1d6fd8;--acc:#99beed;--grn:#1d6fd8;--gbg:#1d6fd8;--line:#cddff6;--fz:1;color-scheme:light}
+html.dark{--bg:#101822;--card:#15212f;--ink:#eaf0fa;--head:#99beed;--mut:#8fa4be;--pri:#5693e2;--grn:#83b0ea;--gbg:#1d6fd8;--line:#1b324f;color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:130px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
