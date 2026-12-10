@@ -12,7 +12,7 @@ crons = ["*/10 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "magazine-sarawa"
-database_id = "12726070-fd4d-4164-92e3-8ee141baed64"
+database_id = "b0650eae-8dad-4281-a431-e5d471effd86"
 
 # R2: تخزين الصور والفيديو (أنشئ الـbucket أولاً: npx wrangler r2 bucket create magazine-sarawa-media)
 [[r2_buckets]]
