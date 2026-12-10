@@ -200,6 +200,13 @@ async function pub_(env) {
     /* شارة العضو: الاسم والصورة الحاليان من حسابه (لا يُرسَل المعرّف المشفَّر للزوار) */
     const MM = L.some(o => o.member) ? await memMap_(env) : null;
     L.forEach(o => { if (!o.member) return; let m = null; try { m = JSON.parse(o.member); } catch (e) {} o.member = m && m.h ? memPub_(MM[m.h], m.n) : ''; });
+    /* صورة الكاتب الحالية من حسابه (عبر acode) لعرضها في رأس المقال */
+    const codes = [...new Set(L.map(o => S_(o.acode)).filter(Boolean))].slice(0, 90);
+    if (codes.length) {
+      const AV = {};
+      for (const r of await all(env, `SELECT code, avatar, status FROM "الأعضاء" WHERE code IN (${codes.map(() => '?').join(',')})`, ...codes)) AV[S_(r.code)] = r.status === 'محذوف' ? '' : S_(r.avatar);
+      L.forEach(o => { if (o.acode) o.aav = AV[S_(o.acode)] || ''; });
+    }
     await cput(env, k, L, 900);
   }
   const V = await viewsMap_(env);
