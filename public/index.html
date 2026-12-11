@@ -375,6 +375,7 @@ a.sbt{justify-content:space-between;gap:10px}.sbx{min-width:0;overflow:hidden;te
 <button class="ib" id="mn" onclick="dr(1)" aria-label="القائمة" aria-controls="dw"></button>
 <a class="brand" href="#home"><img src="icon-192.png" alt="" width="30" height="30" onerror="this.remove()"><span id="hb">مناسبات صراوة</span></a>
 <form class="hs" role="search" onsubmit="hsGo(event)"><input id="hq" type="search" placeholder="ابحث في المجلة..." aria-label="بحث" oninput="hsIn(this.value)" enterkeyhint="search"></form>
+<a class="ib" id="dlb" href="#" target="_blank" rel="noopener" aria-label="دليل صراوة بلدنا" title="دليل صراوة بلدنا" hidden><img alt="" width="30" height="30" style="border-radius:8px;object-fit:contain;display:block" onerror="this.replaceWith('🧭')"></a>
 <button class="ib" id="sb" onclick="hsTog()" aria-label="بحث"></button>
 <a class="ib" id="msgb" href="#chats" aria-label="الرسائل" title="الرسائل" hidden></a>
 <a class="ib" id="bell" href="#notifications" aria-label="الإشعارات" title="الإشعارات"></a>
@@ -578,7 +579,12 @@ function crumbs(h){const H=["الرئيسية","#home"],T={notifications:"الإ
  else c=[["الرئيسية"]];
  $("#nav").innerHTML='<div class="bc" role="navigation" aria-label="مسار التصفح">'+c.map((x,i)=>{const last=i===c.length-1;return(i?'<span class="sep" aria-hidden="true">‹</span>':"")+(last||!x[1]?`<span class="cur"${last?' aria-current="page"':""}>${esc(x[0])}</span>`:`<a href="${x[1]}">${esc(x[0])}</a>`)}).join("")+"</div>"}
 function renderNav(){tick();route()}
-function applyCfg(c){CFG={...CFG,...c};
+/* دليل صراوة بلدنا: الأيقونة في الهيدر والرابط في القائمة الجانبية، ويتحكم بهما المالك من لوحة الإدارة */
+const DLU="https://dalil.sarawa1.workers.dev",DLI="/media/67c5f8bf-b15a-4973-a9d6-6cac815eda31.jpg";
+function dlC(){const d=CFG.dalil||{},on=v=>v===undefined||(+v!==0&&v!==""),u=/^https:\/\//.test(d.url||"")?d.url:DLU,i=/^(https:\/\/|\/media\/)/.test(d.icon||"")?d.icon:DLI;return{top:on(d.top),menu:on(d.menu),url:u,icon:i}}
+function dlMenu(){const d=dlC();return d.menu?`<a class="dl" href="${esc(d.url)}" target="_blank" rel="noopener" style="margin:4px 0 8px;color:var(--pri);font-weight:900;font-size:calc(19px*var(--fz))"><span style="display:inline-flex;align-items:center;gap:10px"><img src="${esc(d.icon)}" alt="" width="34" height="34" style="border-radius:9px;flex:none" onerror="this.replaceWith('🧭')">دليل صراوة بلدنا</span><span aria-hidden="true">↗</span></a>`:""}
+function dlTop(){const b=$("#dlb");if(!b)return;const d=dlC();b.hidden=!d.top;b.href=d.url;const m=b.querySelector("img");if(m&&m.getAttribute("src")!==d.icon)m.src=d.icon}
+function applyCfg(c){CFG={...CFG,...c};dlTop();
  const k=CFG.colors||{},v=[["pri",k.pri],["acc",k.acc],["grn",k.grn],["bg",k.bg]].filter(x=>/^#[0-9a-f]{6}$/i.test(x[1]||"")&&x[1].toLowerCase()!=={pri:"#9a6208",acc:"#e8ad1c",grn:"#3f7d2c",bg:"#fcf8e6"}[x[0]]);
  let s=document.getElementById("cs");if(!s){s=document.createElement("style");s.id="cs";document.head.appendChild(s)}
  s.textContent=":root{"+v.map(([n,x])=>`--${n}:${x}`+(n==="grn"?`;--gbg:${x}`:"")).join(";")+"}";
@@ -738,7 +744,7 @@ function dr(o){const d=$("#dw");if(!d||(o&&!USER))return;d.classList.toggle("ope
 function drawer(){const h="#"+(location.hash.slice(1)||"home"),n=nUn(),sv=saved().length,c=x=>x?`<i class="cn">${x.toLocaleString("ar-EG")}</i>`:"",
  ln=(href,t,x)=>`<a class="dl${h===href?" on":""}" href="${href}"><span>${t}</span>${x||""}</a>`;
  $("#dn").textContent=CFG.name;
- $("#dl").innerHTML=`<a class="dl" href="https://dalil.sarawa1.workers.dev" target="_blank" rel="noopener" style="margin:4px 0 8px;color:var(--pri);font-weight:900;font-size:calc(19px*var(--fz))"><span style="display:inline-flex;align-items:center;gap:10px"><img src="/media/67c5f8bf-b15a-4973-a9d6-6cac815eda31.jpg" alt="" width="34" height="34" style="border-radius:9px;flex:none" onerror="this.replaceWith('🧭')">دليل صراوة بلدنا</span><span aria-hidden="true">↗</span></a>`+ln("#home","الرئيسية")+ln("#notifications","الإشعارات",c(n))+ln("#saved","المحفوظات",c(sv))+ln("#posts","مشاركات الأعضاء")+ln("#archive","الأرشيف")+ln("#submit","أرسل مشاركتك")+(USER?"":`<button class="dl" style="width:100%;border:0;background:none;cursor:pointer;text-align:start" onclick="dr(0);ua()"><span>تسجيل الدخول</span></button>`)+`<div class="dsh">الأقسام</div>`+SEC.map((s,i)=>{const k=by(i).length;return k?ln("#s-"+i,secI(i)+" "+esc(s),c(k)):""}).join("")}
+ $("#dl").innerHTML=dlMenu()+ln("#home","الرئيسية")+ln("#notifications","الإشعارات",c(n))+ln("#saved","المحفوظات",c(sv))+ln("#posts","مشاركات الأعضاء")+ln("#archive","الأرشيف")+ln("#submit","أرسل مشاركتك")+(USER?"":`<button class="dl" style="width:100%;border:0;background:none;cursor:pointer;text-align:start" onclick="dr(0);ua()"><span>تسجيل الدخول</span></button>`)+`<div class="dsh">الأقسام</div>`+SEC.map((s,i)=>{const k=by(i).length;return k?ln("#s-"+i,secI(i)+" "+esc(s),c(k)):""}).join("")}
 /* ===== الفوتر ===== */
 function foot(){const P=(h,x)=>`<a href="#${h}">${esc(PAGES[h]?PAGES[h][0]:x)}</a>`;
  $("#ft").innerHTML=`<div class="wrap fg"><div class="fc fbr"><b>${esc(CFG.name)}</b><p>تشارككم لحظاتكم دائماً. أخبار القرية ومناسباتها وشخصياتها في مكان واحد.</p><div class="soc">${soc(0)}</div></div><div class="fc"><h4>الأقسام</h4>${MAIN.map(i=>`<a href="#s-${i}">${secI(i)} ${SEC[i]}</a>`).join("")}<a href="#archive">الأرشيف</a></div><div class="fc"><h4>عن المجلة</h4>${P("about","من نحن")}${P("editorial","هيئة التحرير")}${P("ads","أعلن معنا")}<a href="privacy.html">سياسة الخصوصية</a><a href="terms.html">شروط الاستخدام</a><a href="data-deletion.html">حذف البيانات</a></div><div class="fc"><h4>تواصل معنا</h4>${P("contact","تواصل معنا")}<a href="#posts">مشاركات الأعضاء</a><a href="#submit">أرسل مشاركتك</a><a href="#notifications">الإشعارات</a></div></div><div class="wrap fcp">© ${new Date().getFullYear()} ${esc(CFG.name)}. جميع الحقوق محفوظة. <span dir="ltr">· v4.3</span></div>`}
