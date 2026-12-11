@@ -704,9 +704,10 @@ async function articlesH_(env, p, me) {
       const LIM = env.MEDIA ? 6000000 : 1400000; /* بلا R2: الصور في D1 وحد الصف 2MB */
       if (size > LIM) return J({ error: 'الصورة كبيرة جداً' });
       let bytes; try { bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0)); } catch (e) { return J({ error: 'ملف الصورة غير صالح' }); }
-      if (bytes.length < 4 || bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF) return J({ error: 'ملف الصورة غير صالح' });
+      const isPng = bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47; /* PNG شفاف: يُحفظ بمفتاح .jpg ليبقى متوافقاً مع بقية الفحوص */
+      if (bytes.length < 4 || (!isPng && (bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF))) return J({ error: 'ملف الصورة غير صالح' });
       const key = crypto.randomUUID() + '.jpg';
-      if (env.MEDIA) await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: 'image/jpeg' }, customMetadata: { name: String(p.name || 'img.jpg').slice(0, 80) } });
+      if (env.MEDIA) await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: isPng ? 'image/png' : 'image/jpeg' }, customMetadata: { name: String(p.name || 'img.jpg').slice(0, 80) } });
       else { /* مجاني بلا R2: تخزين الصورة (base64) في جدول media داخل D1 */
         await run(env, 'CREATE TABLE IF NOT EXISTS media (k TEXT PRIMARY KEY, data TEXT NOT NULL, created TEXT)');
         await run(env, 'INSERT INTO media(k, data, created) VALUES(?, ?, ?)', key, b, new Date().toISOString());

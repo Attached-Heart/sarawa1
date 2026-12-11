@@ -43,6 +43,7 @@ async function fromR2(ctx, key, ext, withBody) {
   const h = new Headers(hdr(ext)); h.set('accept-ranges', 'bytes');
   if (!withBody) {
     const o = await env.MEDIA.head(key); if (!o) return null;
+    if (o.httpMetadata && o.httpMetadata.contentType === 'image/png') h.set('content-type', 'image/png');
     if (o.httpEtag) h.set('etag', o.httpEtag);
     h.set('content-length', String(o.size));
     return new Response(null, { status: 200, headers: h });
@@ -52,6 +53,7 @@ async function fromR2(ctx, key, ext, withBody) {
   try { o = await env.MEDIA.get(key, wantRange ? { onlyIf: request.headers, range: request.headers } : { onlyIf: request.headers }); }
   catch (e) { o = await env.MEDIA.get(key, { onlyIf: request.headers }); }
   if (!o) return null;
+  if (o.httpMetadata && o.httpMetadata.contentType === 'image/png') h.set('content-type', 'image/png');
   if (o.httpEtag) h.set('etag', o.httpEtag);
   if (!('body' in o) || o.body == null) return new Response(null, { status: 304, headers: h });
   if (wantRange && o.range) {
@@ -78,6 +80,7 @@ async function serve(ctx, withBody) {
   if (!row) return new Response('Not found', { status: 404 });
   const bin = atob(row.data), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) h.set('content-type', 'image/png');
   h.set('content-length', String(bytes.length));
   return new Response(withBody ? bytes : null, { status: 200, headers: h });
 }
