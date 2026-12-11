@@ -610,7 +610,11 @@ async function settingsH_(env, p, me) {
       if (!p.cfg || typeof p.cfg !== 'object') return J({ error: 'bad request' });
       let c = p.cfg;
       if (!TOP_(me.role)) { c = await cfg_(env); c.ads = p.cfg.ads; }
-      else if (me.role !== 'owner') { const old = await cfg_(env); if (old.auth === undefined) delete c.auth; else c.auth = old.auth; }   /* ربط الدخول للمالك فقط */
+      else if (me.role !== 'owner') { const old = await cfg_(env); if (old.auth === undefined) delete c.auth; else c.auth = old.auth; if (old.dalil === undefined) delete c.dalil; else c.dalil = old.dalil; }   /* ربط الدخول ودليل صراوة للمالك فقط */
+      if (me.role === 'owner' && c.dalil !== undefined) {   /* تنظيف إعدادات دليل صراوة */
+        const d = (c.dalil && typeof c.dalil === 'object') ? c.dalil : {}, b = v => v === undefined ? undefined : ((+v === 0 || v === '') ? 0 : 1), u = String(d.url || '').trim(), ic = String(d.icon || '').trim();
+        c.dalil = { top: b(d.top), menu: b(d.menu), url: /^https:\/\//.test(u) ? u.slice(0, 300) : '', icon: /^(https:\/\/|\/media\/)/.test(ic) ? ic.slice(0, 300) : '' };
+      }
       await kset(env, 'cfg', JSON.stringify(c), 0);
       return J({ ok: 1 });
     }
