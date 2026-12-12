@@ -101,9 +101,11 @@
         <input id="f-photo" type="file" accept="image/*" hidden>
         <button type="button" id="b-clear" class="btn o" disabled>إزالة الصورة</button>
         <span class="sp"></span>
-        <button type="button" id="b-out" class="btn o sq" aria-label="تصغير" disabled>−</button>
-        <output id="zv" class="zv">×1.00</output>
-        <button type="button" id="b-in" class="btn o sq" aria-label="تكبير" disabled>+</button>
+        <div class="zoomgrp" dir="ltr" role="group" aria-label="تكبير وتصغير الصورة">
+          <button type="button" id="b-out" class="btn" aria-label="تصغير" disabled>−</button>
+          <output id="zv" class="zv">×1.00</output>
+          <button type="button" id="b-in" class="btn" aria-label="تكبير" disabled>+</button>
+        </div>
         <button type="button" id="b-reset" class="btn o" disabled>رجّع الصورة لمكانها</button>
       </div>
       <p class="hint" id="photo-note">مفيش صورة مختارة (الفتحة هتفضل سودا).</p>

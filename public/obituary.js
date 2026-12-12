@@ -5,8 +5,8 @@
 
   /* ---------- الثوابت (من spec.json) ---------- */
   var W = 1344, H = 756, EXPORT_SCALE = 2;
-  var TX = 545, TW = 570, CX = TX + TW / 2;              /* منطقة النص (موسّعة): x=545 عرض 570، المنتصف 830 (الحلقة الذهبية بتنتهي ≈518 والمسجد بيبدأ 1128) */
-  var ZONE = { y: 18, h: 380 };                           /* ارتفاع منطقة النص: من 18 لـ 398 (البلاك الأول بيبدأ 404) */
+  var TX = 535, TW = 585, CX = TX + TW / 2;              /* منطقة النص (موسّعة): x=545 عرض 570، المنتصف 830 (الحلقة الذهبية بتنتهي ≈518 والمسجد بيبدأ 1128) */
+  var ZONE = { y: 10, h: 388 };                           /* ارتفاع منطقة النص: من 18 لـ 398 (البلاك الأول بيبدأ 404) */
   var MIN = 24;                                           /* أقل حجم خط عند التصغير التلقائي */
   var PB = { x: 82, y: 32, w: 432, h: 632 };              /* photo_box */
   var PB_CX = PB.x + PB.w / 2, PB_CY = PB.y + PB.h / 2;   /* 298 , 348 */
@@ -17,12 +17,12 @@
   /* كتل النص: حجم الخط الأساسي وأقصى عدد أسطر. الكتل بتتوزع رأسيًا تلقائي وبتصغر كلها بنسبة واحدة لو المساحة ما كفتش.
      tries = [أقصى عدد أسطر، أقل حجم] بالترتيب: الأول سطر واحد لحد 46، ولو الاسم أطول ينزل سطرين. */
   var BL = [
-    { id: 'headline', kind: 'k', wt: 700, size: 60, lh: 1.12, color: '#E7C05E', tries: [[1, 24]], label: 'العنوان' },
-    { id: 'baqaa',    kind: 'n', wt: 700, size: 44, lh: 1.2,  color: '#F3E6C8', tries: [[1, 24]], label: 'البقاء لله' },
-    { id: 'date',     kind: 'n', wt: 700, size: 36, lh: 1.25, color: '#F0E2C0', tries: [[1, 24]], label: 'سطر التاريخ' },
-    { id: 'mercy',    kind: 'n', wt: 700, size: 36, lh: 1.25, color: '#F0E2C0', tries: [[1, 24]], label: 'سطر الرحمة' },
-    { id: 'name',     kind: 'n', wt: 700, size: 68, lh: 1.2,  color: '#FFF4DE', tries: [[1, 46], [2, 24]], label: 'اسم المتوفى' },
-    { id: 'funeral',  kind: 'n', wt: 700, size: 34, lh: 1.3,  color: '#EBDDB8', tries: [[3, 24]], gold: '#E7C05E', gap: 10, label: 'سطر الجنازة' }
+    { id: 'headline', kind: 'k', wt: 700, size: 52, lh: 1.1,  color: '#E7C05E', tries: [[1, 24]], label: 'العنوان' },
+    { id: 'baqaa',    kind: 'n', wt: 700, size: 46, lh: 1.1,  color: '#F3E6C8', tries: [[1, 24]], label: 'البقاء لله' },
+    { id: 'date',     kind: 'n', wt: 700, size: 44, lh: 1.1,  color: '#F0E2C0', tries: [[1, 24]], label: 'سطر التاريخ' },
+    { id: 'mercy',    kind: 'n', wt: 700, size: 44, lh: 1.1,  color: '#F0E2C0', tries: [[1, 24]], label: 'سطر الرحمة' },
+    { id: 'name',     kind: 'n', wt: 700, size: 66, lh: 1.1,  color: '#FFF4DE', tries: [[1, 46], [2, 24]], label: 'اسم المتوفى' },
+    { id: 'funeral',  kind: 'n', wt: 700, size: 40, lh: 1.15, color: '#EBDDB8', tries: [[3, 24]], gold: '#E7C05E', gap: 6, label: 'سطر الجنازة' }
   ];
   var BLK = {}; BL.forEach(function (b) { BLK[b.id] = b; });
   var F = { closing: { x: 536, y: 562, w: 740, h: 158, wt: 700, size: 40, lh: 49, maxLines: 3, ink: '#0A0602', red: '#81150F' } };
@@ -243,14 +243,14 @@
     for (;;) {
       L = BL.map(function (b) { return layoutBlock(ctx, b, k); }).filter(Boolean);
       total = 0;
-      L.forEach(function (x, i) { total += x.h + (i ? 4 + (x.b.gap || 0) : 0); });
+      L.forEach(function (x, i) { total += x.h + (i ? 2 + (x.b.gap || 0) : 0); });
       if (total <= ZONE.h || k <= 0.55) break;
       k -= 0.03;
     }
     if (total > ZONE.h + 0.5) warn.push('النصوص كتير (المساحة مش كفاية)');
     var y = ZONE.y + Math.max(0, (ZONE.h - total) / 2);
     L.forEach(function (x, i) {
-      if (i) y += 4 + (x.b.gap || 0);
+      if (i) y += 2 + (x.b.gap || 0);
       if (!x.ok) warn.push(x.b.label);
       ctx.font = font(x.b.kind, x.b.wt, x.s);
       x.lines.forEach(function (l, j) { drawSegs(ctx, l, CX, y + x.lh * j + x.lh / 2, x.sp); });
