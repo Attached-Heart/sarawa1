@@ -57,3 +57,7 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;accent-color:var(-
 .tplbar label{margin:0;white-space:nowrap}
 .tplbar select{flex:1;font:inherit;font-weight:600;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fffdf6;color:var(--ink)}
 .tplbar select:focus{outline:2px solid var(--acc);outline-offset:0}
+
+.datewrap{position:relative}
+.datewrap #f-date{cursor:pointer}
+.datewrap #f-dpick{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}

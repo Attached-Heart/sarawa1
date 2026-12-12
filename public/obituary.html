@@ -57,7 +57,11 @@
       <label for="f-baqaa">البقاء لله والدوام لله</label>
       <input id="f-baqaa" type="text" autocomplete="off">
       <label for="f-date">سطر التاريخ</label>
-      <input id="f-date" type="text" autocomplete="off">
+      <div class="datewrap">
+        <input id="f-date" type="text" autocomplete="off" readonly aria-label="سطر التاريخ، اضغط لاختيار التاريخ من التقويم">
+        <input id="f-dpick" type="date" aria-label="اختيار تاريخ الوفاة" tabindex="-1">
+      </div>
+      <p class="hint">اضغط على سطر التاريخ لاختيار اليوم من التقويم، واليوم واسم اليوم بيتكتبوا لوحدهم.</p>
       <label for="f-mercy">سطر الرحمة</label>
       <input id="f-mercy" type="text" autocomplete="off">
       <label for="f-name">اسم المتوفى</label>

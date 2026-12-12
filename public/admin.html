@@ -451,9 +451,12 @@ async function load(){if(!TK||!API)return login();try{const n=await api("getAll"
 const cnt=n=>({c:n.coms.filter(x=>x.r[6]==="جديد").length,s:n.subs.filter(x=>x.r[6]==="جديد").length});
 setInterval(async()=>{if(document.hidden||!TK||!S||ED||UE)return;const a=document.activeElement;if(a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable))return;if(!["arts","cmts","inbox","dash","log"].includes(TAB))return;
  try{const j=await api("ver");if(j.v===VER)return;const n=await api("getAll");fix(n);VER=n.v;const o=cnt(S),m=cnt(n);S=n;if(m.c>o.c)msg("وصل تعليق جديد");if(m.s>o.s)msg("وصلت مشاركة جديدة");render()}catch(e){}},30000);
-/* استقبال "تحويل إلى مقال" من صفحة صورة النعي (iframe من نفس الموقع): يفتح مقال جديد معبّأ */
+/* استقبال "تحويل إلى مقال" من صفحة صورة النعي (iframe من نفس الموقع): يفتح مقال جديد معبّأ ويرفع الصورة كصورة رئيسية */
 window.addEventListener("message",e=>{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.type!=="obit-article"||!S)return;
-ED={status:"مسودة",date:new Date().toISOString(),author:S.name,section:"عزاء ووفاة",title:String(d.title||"").slice(0,TITLE_MAX),body:String(d.body||"").slice(0,BODY_MAX)};UE=null;TAB="arts";render()});
+const E={status:"مسودة",date:new Date().toISOString(),author:S.name,section:"عزاء ووفاة",title:String(d.title||"").slice(0,TITLE_MAX),body:String(d.body||"").slice(0,BODY_MAX)};
+if(/^\d{4}-\d{2}-\d{2}$/.test(d.eventdate||""))E.eventdate=d.eventdate;
+ED=E;UE=null;TAB="arts";render();
+if(/^data:image\/jpeg;base64,/.test(d.image||""))wrap(async()=>{const r=await api("upload",{name:(String(d.name||"obituary").replace(/[^\w\u0600-\u06FF-]+/g,"-").slice(0,60)||"obituary")+".jpg",data:d.image.split(",")[1]});E.img=r.url;render()},"تم رفع صورة النعي وإضافتها للمقال","جارٍ رفع صورة النعي... يرجى الانتظار")});
 load();
 </script>
 </body>

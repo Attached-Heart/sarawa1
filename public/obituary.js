@@ -5,7 +5,8 @@
 
   /* ---------- الثوابت (من spec.json) ---------- */
   var W = 1344, H = 756, EXPORT_SCALE = 2;
-  var TX = 566, TW = 548, CX = TX + TW / 2;              /* منطقة النص: x=566 عرض 548، المنتصف 840 */
+  var TX = 545, TW = 570, CX = TX + TW / 2;              /* منطقة النص (موسّعة): x=545 عرض 570، المنتصف 830 (الحلقة الذهبية بتنتهي ≈518 والمسجد بيبدأ 1128) */
+  var ZONE = { y: 18, h: 380 };                           /* ارتفاع منطقة النص: من 18 لـ 398 (البلاك الأول بيبدأ 404) */
   var MIN = 24;                                           /* أقل حجم خط عند التصغير التلقائي */
   var PB = { x: 82, y: 32, w: 432, h: 632 };              /* photo_box */
   var PB_CX = PB.x + PB.w / 2, PB_CY = PB.y + PB.h / 2;   /* 298 , 348 */
@@ -13,20 +14,22 @@
   var COVER = { x: 90, y: 40, w: 416, h: 616 };
   var MIN_SCALE = 1, MAX_SCALE = 4;
 
-  var F = {
-    headline: { y: 20,  h: 60, wt: 700, size: 52, color: '#E7C05E' },
-    baqaa:    { y: 84,  h: 46, wt: 700, size: 38, color: '#F3E6C8' },
-    date:     { y: 132, h: 38, wt: 600, size: 30, color: '#E8D7B2' },
-    mercy:    { y: 172, h: 42, wt: 600, size: 32, color: '#E8D7B2' },
-    name:     { y: 218, h: 74, wt: 700, size: 58, color: '#FFF4DE' },
-    funeral:  { y: 308, h: 72, wt: 600, size: 27, lh: 36, color: '#DCCCA8', gold: '#E7C05E' },
-    closing:  { x: 536, y: 564, w: 740, h: 150, wt: 700, size: 36, lh: 46, maxLines: 3, ink: '#0A0602', red: '#81150F' }
-  };
+  /* كتل النص: حجم الخط الأساسي وأقصى عدد أسطر. الكتل بتتوزع رأسيًا تلقائي وبتصغر كلها بنسبة واحدة لو المساحة ما كفتش.
+     tries = [أقصى عدد أسطر، أقل حجم] بالترتيب: الأول سطر واحد لحد 46، ولو الاسم أطول ينزل سطرين. */
+  var BL = [
+    { id: 'headline', kind: 'k', wt: 700, size: 60, lh: 1.12, color: '#E7C05E', tries: [[1, 24]], label: 'العنوان' },
+    { id: 'baqaa',    kind: 'n', wt: 700, size: 44, lh: 1.2,  color: '#F3E6C8', tries: [[1, 24]], label: 'البقاء لله' },
+    { id: 'date',     kind: 'n', wt: 700, size: 36, lh: 1.25, color: '#F0E2C0', tries: [[1, 24]], label: 'سطر التاريخ' },
+    { id: 'mercy',    kind: 'n', wt: 700, size: 36, lh: 1.25, color: '#F0E2C0', tries: [[1, 24]], label: 'سطر الرحمة' },
+    { id: 'name',     kind: 'n', wt: 700, size: 68, lh: 1.2,  color: '#FFF4DE', tries: [[1, 46], [2, 24]], label: 'اسم المتوفى' },
+    { id: 'funeral',  kind: 'n', wt: 700, size: 34, lh: 1.3,  color: '#EBDDB8', tries: [[3, 24]], gold: '#E7C05E', gap: 10, label: 'سطر الجنازة' }
+  ];
+  var BLK = {}; BL.forEach(function (b) { BLK[b.id] = b; });
+  var F = { closing: { x: 536, y: 562, w: 740, h: 158, wt: 700, size: 40, lh: 49, maxLines: 3, ink: '#0A0602', red: '#81150F' } };
   F.closing.cx = F.closing.x + F.closing.w / 2;           /* 906 */
-  F.closing.cy = F.closing.y + F.closing.h / 2;           /* 639 */
+  F.closing.cy = F.closing.y + F.closing.h / 2;           /* 641 */
 
-/* الشريط النضيف تحت البلاك: y من 725 لـ 756 (الورد على الشمال لحد x≈420). التوقيع جوه إطار، بيبدأ من الشمال (leftX) والأيقونة على يمين النص. */
-  var SIG = { y: 740.5, frameH: 29, pad: 14, mark: 22, gap: 8, size: 23, wt: 700, color: '#F3E6C8', accent: '#E7C05E', leftX: 440, maxTextW: 380, text: 'مجلة مناسبات صراوة' };
+  var SIG = { y: 722, frameH: 52, pad: 18, mark: 40, gap: 10, size: 36, wt: 700, color: '#F3E6C8', accent: '#E7C05E', leftX: 10, maxTextW: 360, text: 'مجلة مناسبات صراوة' };
 
   /* ---------- القوالب ----------
      كل قالب = خلفية PNG بنفس المقاسات والفتحة الشفافة للصورة (نفس spec.json) + ألوان اختيارية.
@@ -40,7 +43,7 @@
   var BASE_COL = { headline: '#E7C05E', gold: '#E7C05E', sig: '#F3E6C8', accent: '#E7C05E' };
   var tplImgs = {}, curTpl = 0;
 
-  var DEFAULTS = {
+    var DEFAULTS = {
     headline: 'متوفى',
     baqaa: 'البقاء لله والدوام لله',
     date: 'توفي اليوم الأربعاء (2026/11/18)',
@@ -187,7 +190,7 @@
     var w = ctx.measureText(t).width;
     var fw = SIG.pad + w + SIG.gap + lw + SIG.pad, fx = SIG.leftX, fy = cy - SIG.frameH / 2;
     roundRectPath(ctx, fx, fy, fw, SIG.frameH, SIG.frameH / 2);
-    ctx.fillStyle = '#0B0B0B'; ctx.fill();
+    ctx.fillStyle = 'rgba(5,5,5,0.82)'; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = SIG.accent; ctx.stroke();
     ctx.fillStyle = SIG.color;
     ctx.fillText(t, fx + SIG.pad + w / 2, cy);
@@ -195,33 +198,64 @@
   }
 
   /* ---------- رسم النصوص ---------- */
-  function drawSingle(ctx, key, kind, label, warn) {
-    var f = F[key], text = $('f-' + key).value.replace(/\s+/g, ' ').trim();
-    if (!text) return;
-    var s = f.size;
-    ctx.font = font(kind, f.wt, s);
-    while (s > MIN && ctx.measureText(text).width > TW) { s--; ctx.font = font(kind, f.wt, s); }
-    if (ctx.measureText(text).width > TW + 0.5) warn.push(label);
-    ctx.fillStyle = f.color;
-    ctx.fillText(text, CX, f.y + f.h / 2);
-  }
   var GOLD_RE = function () { return /صلاة\s+(?:العصر|الظهر|المغرب|العشاء|الفجر|الجمعة)/g; };
 
-  function drawFuneral(ctx, warn) {
-    var f = F.funeral, ps = paras('f-funeral');
-    if (!ps.length) return;
-    var rules = [{ re: GOLD_RE(), color: f.gold }], s = f.size, L, sp;
-    for (;;) {
-      ctx.font = font('n', f.wt, s);
-      sp = spaceW(ctx);
-      L = ps.map(function (p) { return segsOf(colorWords(p, rules, f.color)); });
-      var mw = Math.max.apply(null, L.map(function (l) { return segsW(ctx, l, sp); }));
-      if (mw <= TW || s <= MIN) { if (mw > TW + 0.5) warn.push('سطر الجنازة'); break; }
-      s--;
+  /* يلف الفقرات على كلمات بحيث كل سطر <= maxW. يرجّع مصفوفة أسطر، كل سطر مصفوفة أجزاء ملونة */
+  function wrapParas(ctx, ps, rules, base, maxW, sp) {
+    var lines = [];
+    ps.forEach(function (p) {
+      var cur = [];
+      colorWords(p, rules, base).forEach(function (w) {
+        var trial = cur.concat([w]);
+        if (cur.length && segsW(ctx, segsOf(trial), sp) > maxW) { lines.push(cur); cur = [w]; } else cur = trial;
+      });
+      if (cur.length) lines.push(cur);
+    });
+    return lines.map(segsOf);
+  }
+  function blockParas(b) {
+    if (b.id === 'funeral') return paras('f-funeral');
+    var t = $('f-' + b.id).value.replace(/\s+/g, ' ').trim();
+    return t ? [t] : [];
+  }
+  /* يحسب أسطر الكتلة وحجم خطها بالنسبة k (كل المحاولات بالترتيب لحد ما تنفع) */
+  function layoutBlock(ctx, b, k) {
+    var ps = blockParas(b);
+    if (!ps.length) return null;
+    var rules = b.gold ? [{ re: GOLD_RE(), color: b.gold }] : [];
+    var start = Math.max(MIN, Math.round(b.size * k)), res = null, i, s, lines, mw, sp;
+    for (i = 0; i < b.tries.length && !res; i++) {
+      var maxL = b.tries[i][0], minS = Math.min(start, b.tries[i][1]);
+      for (s = start; s >= minS; s--) {
+        ctx.font = font(b.kind, b.wt, s); sp = spaceW(ctx);
+        lines = wrapParas(ctx, ps, rules, b.color, TW, sp);
+        mw = Math.max.apply(null, lines.map(function (l) { return segsW(ctx, l, sp); }));
+        if (lines.length <= maxL && mw <= TW) { res = { b: b, s: s, sp: sp, lines: lines, ok: true }; break; }
+      }
+      if (i === b.tries.length - 1 && !res) res = { b: b, s: minS, sp: sp, lines: lines, ok: false, mw: mw };
     }
-    if (L.length > 2) warn.push('سطر الجنازة: أكتر من سطرين');
-    var top = f.y + (f.h - L.length * f.lh) / 2;
-    L.forEach(function (l, i) { drawSegs(ctx, l, CX, top + f.lh * i + f.lh / 2, sp); });
+    res.lh = Math.round(res.s * b.lh);
+    res.h = res.lines.length * res.lh;
+    return res;
+  }
+  function drawTextZone(ctx, warn) {
+    var k = 1, L, total;
+    for (;;) {
+      L = BL.map(function (b) { return layoutBlock(ctx, b, k); }).filter(Boolean);
+      total = 0;
+      L.forEach(function (x, i) { total += x.h + (i ? 4 + (x.b.gap || 0) : 0); });
+      if (total <= ZONE.h || k <= 0.55) break;
+      k -= 0.03;
+    }
+    if (total > ZONE.h + 0.5) warn.push('النصوص كتير (المساحة مش كفاية)');
+    var y = ZONE.y + Math.max(0, (ZONE.h - total) / 2);
+    L.forEach(function (x, i) {
+      if (i) y += 4 + (x.b.gap || 0);
+      if (!x.ok) warn.push(x.b.label);
+      ctx.font = font(x.b.kind, x.b.wt, x.s);
+      x.lines.forEach(function (l, j) { drawSegs(ctx, l, CX, y + x.lh * j + x.lh / 2, x.sp); });
+      y += x.h;
+    });
   }
 
   function drawClosing(ctx, warn) {
@@ -231,23 +265,14 @@
     for (;;) {
       ctx.font = font('n', c.wt, s);
       sp = spaceW(ctx);
-      lines = [];
-      ps.forEach(function (p) {
-        var cur = [];
-        colorWords(p, rules, c.ink).forEach(function (w) {
-          var trial = cur.concat([w]);
-          if (cur.length && segsW(ctx, segsOf(trial), sp) > c.w) { lines.push(cur); cur = [w]; } else cur = trial;
-        });
-        if (cur.length) lines.push(cur);
-      });
-      lines = lines.map(segsOf);
+      lines = wrapParas(ctx, ps, rules, c.ink, c.w, sp);
       mw = Math.max.apply(null, lines.map(function (l) { return segsW(ctx, l, sp); }));
       if ((lines.length <= c.maxLines && mw <= c.w) || s <= MIN) break;
       s--;
     }
     if (lines.length > c.maxLines || mw > c.w + 0.5) warn.push('الجملة الختامية طويلة (وصلت لأقل حجم)');
-    var top = c.cy - lines.length * c.lh / 2;
-    lines.forEach(function (l, i) { drawSegs(ctx, l, c.cx, top + c.lh * i + c.lh / 2, sp); });
+    var lh = Math.round(c.lh * s / c.size), top = c.cy - lines.length * lh / 2;
+    lines.forEach(function (l, i) { drawSegs(ctx, l, c.cx, top + lh * i + lh / 2, sp); });
   }
 
   /* ---------- دالة الرسم الوحيدة (المعاينة sc=1، التنزيل sc=2) ---------- */
@@ -271,12 +296,7 @@
 
     textState(ctx);
     ctx.textRendering = 'optimizeLegibility';
-    drawSingle(ctx, 'headline', 'k', 'العنوان', warn);
-    drawSingle(ctx, 'baqaa', 'n', 'البقاء لله', warn);
-    drawSingle(ctx, 'date', 'n', 'سطر التاريخ', warn);
-    drawSingle(ctx, 'mercy', 'n', 'سطر الرحمة', warn);
-    drawSingle(ctx, 'name', 'n', 'اسم المتوفى', warn);
-    drawFuneral(ctx, warn);
+    drawTextZone(ctx, warn);
     drawClosing(ctx, warn);
     drawSigs(ctx, sc, warn);
     ctx.restore();
@@ -286,8 +306,8 @@
   function applyTemplate(i) {
     var t = TEMPLATES[i];
     curTpl = i;
-    F.headline.color = t.headline || BASE_COL.headline;
-    F.funeral.gold = t.gold || BASE_COL.gold;
+    BLK.headline.color = t.headline || BASE_COL.headline;
+    BLK.funeral.gold = t.gold || BASE_COL.gold;
     SIG.color = t.sig || BASE_COL.sig;
     SIG.accent = t.accent || BASE_COL.accent;
     bg = tplImgs[t.id];
@@ -427,6 +447,23 @@
     $('b-clear').addEventListener('click', function () { photo.img = null; photo.iw = photo.ih = 0; photo.offsetX = photo.offsetY = 0; photo.scale = 1; syncPhotoUI(); schedule(); });
   }
 
+  /* ---------- التاريخ من التقويم ---------- */
+  var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function dateLine() {
+    var v = $('f-dpick').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    var y = +v.slice(0, 4), m = +v.slice(5, 7), d = +v.slice(8, 10), dt = new Date(y, m - 1, d), now = new Date();
+    var today = dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+    var fem = document.querySelector('input[name=sex]:checked').value === 'f';
+    $('f-date').value = (fem ? 'توفيت' : 'توفي') + (today ? ' اليوم ' : ' يوم ') + DAYS[dt.getDay()] + ' (' + y + '/' + p2(m) + '/' + p2(d) + ')';
+    schedule();
+  }
+  function openPicker() {
+    var p = $('f-dpick');
+    try { if (p.showPicker) p.showPicker(); else p.focus(); } catch (e) { p.focus(); }
+  }
+
   /* ---------- تحويل إلى مقال ---------- */
   var VERSE = 'إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ';
   function hashtag(s) { s = (s || '').replace(/\s+/g, ' ').trim(); return s ? '#' + s.replace(/ /g, '_') : ''; }
@@ -440,17 +477,26 @@
     return { title: title.trim(), body: parts.join('\n\n') };
   }
   function toArticle() {
-    var d = articleData();
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ type: 'obit-article', title: d.title, body: d.body }, location.origin);
-      note('تم نقل البيانات لمقال جديد في تبويب المقالات.');
+    var d = articleData(), btn = $('b-art');
+    if (!(window.parent && window.parent !== window)) {
+      var txt = d.title + '\n\n' + d.body;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { note('تم نسخ نص المقال (العنوان + التفاصيل). الصقه في مقال جديد.'); },
+          function () { note('تعذّر النسخ تلقائيًا. افتح الصفحة من لوحة التحكم.'); });
+      } else note('افتح الصفحة من لوحة التحكم عشان التحويل لمقال يشتغل.');
       return;
     }
-    var txt = d.title + '\n\n' + d.body;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(function () { note('تم نسخ نص المقال (العنوان + التفاصيل). الصقه في مقال جديد.'); },
-        function () { note('تعذّر النسخ تلقائيًا. افتح الصفحة من لوحة التحكم.'); });
-    } else note('افتح الصفحة من لوحة التحكم عشان التحويل لمقال يشتغل.');
+    btn.disabled = true; note('جارٍ تجهيز الصورة والمقال...');
+    loadFonts().then(function () {
+      if (!fontsOK) { note('الخطوط العربية لسه ما اتحمّلتش — جرّب تاني بعد ما الاتصال يظبط.'); btn.disabled = false; return; }
+      var c = document.createElement('canvas');
+      c.width = W * EXPORT_SCALE; c.height = H * EXPORT_SCALE;
+      draw(c.getContext('2d'), EXPORT_SCALE);
+      var img = c.toDataURL('image/jpeg', 0.92), dp = $('f-dpick').value;
+      window.parent.postMessage({ type: 'obit-article', title: d.title, body: d.body, image: img, name: fileName().replace(/\.png$/, ''), eventdate: dp }, location.origin);
+      note('تم فتح مقال جديد: النص في الحقول والصورة اتضافت كصورة رئيسية.');
+      btn.disabled = false;
+    });
   }
 
   /* ---------- التنزيل ---------- */
@@ -510,6 +556,11 @@
         schedule();
       });
     });
+    var dp = $('f-dpick');
+    dp.value = '2026-11-18';
+    dp.addEventListener('change', dateLine);
+    dp.addEventListener('click', openPicker);
+    $('f-date').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); } });
     $('f-photo').addEventListener('change', onFile);
     $('b-dl').addEventListener('click', download);
     $('b-art').addEventListener('click', toArticle);
