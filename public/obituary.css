@@ -21,7 +21,6 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;accent-color:var(-
 .hint{color:var(--mut);font-size:13px;margin:8px 0 0}
 .hint.c{text-align:center}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.zoomrow{margin-top:10px}
 .btn{font:700 14px Cairo,Tahoma,sans-serif;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;background:var(--pri);color:#fff}
 .btn.o{background:#fff;color:var(--ink);border:1px solid var(--line)}
 .btn.g{background:var(--grn)}
@@ -29,7 +28,7 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;accent-color:var(-
 .btn.big{width:100%;padding:13px;font-size:16px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn:not(:disabled):hover{filter:brightness(1.07)}
-.zv{min-width:58px;text-align:center;font-weight:700;direction:ltr}
+.zv{display:inline-block;min-width:58px;text-align:center;font-weight:700;direction:ltr;unicode-bidi:isolate}
 .warn{margin-top:10px;background:#fdecea;color:var(--red);border:1px solid #f3c1bc;border-radius:8px;padding:8px 10px;font-size:13px}
 .dl .hint{min-height:1.4em}
 .stage{position:relative;width:100%;aspect-ratio:1344/756;background:#000;border-radius:10px;overflow:hidden;box-shadow:0 4px 18px #0004}
@@ -44,3 +43,12 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;accent-color:var(-
   .ob{grid-template-columns:minmax(0,1fr);padding:10px}
   .ob-prev{position:static;order:-1}
 }
+
+.photoctl{margin:12px 0 0}
+.photoctl .sp{flex:1}
+.photoctl .hint:first-of-type{margin-top:10px}
+/* جوه تبويب "إنشاء صورة" في لوحة التحكم (iframe): من غير الهيدر */
+.emb header{display:none}
+.emb .ob{padding:10px 4px}
+.emb .ob-prev{top:8px}
+@media(max-width:900px){.photoctl .sp{display:none}}

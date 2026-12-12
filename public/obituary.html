@@ -12,10 +12,11 @@
 /* حماية الصفحة: نفس فحص جلسة لوحة التحكم (admin.html). الصفحة تبقى مخفية لحد ما الجلسة تتأكد، وأي فشل يرجّع لتسجيل الدخول. */
 (function(){
   var d=document.documentElement,t="";
+  var emb=/[?&]embed=1/.test(location.search);if(emb)d.classList.add("emb");
   try{t=sessionStorage.getItem("adm_t")||JSON.parse(localStorage.getItem("sr_tok"))||""}catch(e){}
   function out(m){
     try{if(!/صلاحية/.test(m||""))sessionStorage.setItem("sr_next","admin.html")}catch(e){}
-    location.replace("index.html");
+    (emb&&window.top?window.top:window).location.replace("index.html");
   }
   if(!t){out();return}
   fetch("/api",{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({token:t,action:"ver"})})
@@ -69,28 +70,7 @@
     </div>
 
     <div class="card">
-      <h2>صورة المتوفى</h2>
-      <div class="row">
-        <label class="btn pick" for="f-photo">اختيار صورة</label>
-        <input id="f-photo" type="file" accept="image/*" hidden>
-        <button type="button" id="b-clear" class="btn o" disabled>إزالة الصورة</button>
-      </div>
-      <p class="hint" id="photo-note">مفيش صورة مختارة (الفتحة هتفضل سودا).</p>
-      <div class="row zoomrow">
-        <button type="button" id="b-out" class="btn o sq" aria-label="تصغير" disabled>−</button>
-        <output id="zv" class="zv">×1.00</output>
-        <button type="button" id="b-in" class="btn o sq" aria-label="تكبير" disabled>+</button>
-        <button type="button" id="b-reset" class="btn o" disabled>رجّع الصورة لمكانها</button>
-      </div>
-      <p class="hint">اسحب الصورة داخل الفتحة بالماوس أو بإصبعك. التكبير بعجلة الماوس أو بإصبعين أو بزرارَي + و −، من ×1 لـ ×4.</p>
-    </div>
-
-    <div class="card">
-      <h2>التوقيعات (تحت البلاك)</h2>
-      <label class="chk"><input id="s-fb" type="checkbox" checked> إظهار توقيع صفحة فيسبوك</label>
-      <input id="s-fb-t" type="text" autocomplete="off" aria-label="نص توقيع صفحة فيسبوك">
-      <label class="chk"><input id="s-mg" type="checkbox" checked> إظهار توقيع المجلة</label>
-      <input id="s-mg-t" type="text" autocomplete="off" aria-label="نص توقيع المجلة">
+      <label class="chk"><input id="s-mg" type="checkbox" checked> إظهار التوقيع</label>
     </div>
 
     <div class="card dl">
@@ -106,7 +86,20 @@
       <div id="hit" class="hit" aria-hidden="true"></div>
       <div id="load" class="load">جارٍ تحميل الخلفية والخطوط...</div>
     </div>
-    <p class="hint c">المعاينة بمقاس 1344×756، والتنزيل بالضعف بنفس الرسم بالظبط.</p>
+    <div class="card photoctl" aria-label="التحكم في الصورة">
+      <div class="row">
+        <label class="btn pick" for="f-photo">اختيار صورة المتوفى</label>
+        <input id="f-photo" type="file" accept="image/*" hidden>
+        <button type="button" id="b-clear" class="btn o" disabled>إزالة الصورة</button>
+        <span class="sp"></span>
+        <button type="button" id="b-out" class="btn o sq" aria-label="تصغير" disabled>−</button>
+        <output id="zv" class="zv">×1.00</output>
+        <button type="button" id="b-in" class="btn o sq" aria-label="تكبير" disabled>+</button>
+        <button type="button" id="b-reset" class="btn o" disabled>رجّع الصورة لمكانها</button>
+      </div>
+      <p class="hint" id="photo-note">مفيش صورة مختارة (الفتحة هتفضل سودا).</p>
+      <p class="hint">اسحب الصورة داخل الفتحة بالماوس أو بإصبعك. التكبير بعجلة الماوس أو بإصبعين أو بزرارَي + و −، من ×1 لـ ×4.</p>
+    </div>
   </section>
 </main>
 <script src="obituary.js"></script>

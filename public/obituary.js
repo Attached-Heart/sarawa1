@@ -25,7 +25,7 @@
   F.closing.cx = F.closing.x + F.closing.w / 2;           /* 906 */
   F.closing.cy = F.closing.y + F.closing.h / 2;           /* 639 */
 
-  var SIG = { y: 742, mark: 24, gap: 8, size: 20, wt: 600, color: '#C9B896', rightX: 1310, leftX: 440, maxTextW: 380 };
+  var SIG = { y: 742, mark: 24, gap: 8, size: 20, wt: 600, color: '#C9B896', leftX: 440, maxTextW: 380, text: 'مجلة مناسبات صراوة' };
 
   var DEFAULTS = {
     headline: 'متوفى',
@@ -34,9 +34,7 @@
     mercy: 'إلى رحمة الله تعالى المغفور له بإذن الله تعالى',
     name: 'الحاج/ عبد الرحمن محمد',
     funeral: 'وتشييع الجنازة عقب صلاة العصر من المسجد الكبير\nوالدفنه بالمقابر القديمة',
-    closing: 'هذا وتتقدم (صفحة مناسبات صراوة)\nبخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب\nوندعو المولى عز وجل أن يتغمد الفقيد بواسع رحمته',
-    sigFb: 'صفحة مناسبات صراوة',
-    sigMg: 'مجلة مناسبات صراوة'
+    closing: 'هذا وتتقدم (صفحة مناسبات صراوة)\nبخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب\nوندعو المولى عز وجل أن يتغمد الفقيد بواسع رحمته'
   };
 
   /* ---------- مساعدات ---------- */
@@ -138,20 +136,6 @@
 
   /* ---------- علامات التوقيعات ---------- */
   var cache = {};
-  var FB_PATH = 'M13.4 24V13.6H15.6L15.9 10.9H13.4V9.3C13.4 8.6 13.7 8.2 14.5 8.2H16V5.9C15.7 5.85 14.9 5.75 14 5.75C11.9 5.75 10.5 7 10.5 9.1V10.9H8.2V13.6H10.5V24Z';
-  function fbMark(s) {
-    var k = 'fb' + s;
-    if (cache[k]) return cache[k];
-    var c = document.createElement('canvas'), n = Math.round(SIG.mark * s);
-    c.width = c.height = n;
-    var g = c.getContext('2d');
-    g.scale(n / 24, n / 24);
-    g.fillStyle = SIG.color;
-    g.beginPath(); g.arc(12, 12, 12, 0, Math.PI * 2); g.fill();      /* دايرة مليانة بلون التوقيع */
-    g.globalCompositeOperation = 'destination-out';
-    g.fill(new Path2D(FB_PATH));                                      /* حرف f مفرّغ */
-    return (cache[k] = c);
-  }
   function logoW() { return SIG.mark * logo.naturalWidth / logo.naturalHeight; }
   function logoMark(s) {
     var k = 'lg' + s;
@@ -173,29 +157,16 @@
     if (ctx.measureText(text).width > SIG.maxTextW + 0.5) warn.push(label);
     return s;
   }
+  /* توقيع المجلة بس: العلامة (اللوجو) أقصى الشمال على x=440 والنص على يمينها، مركزهم y=742 */
   function drawSigs(ctx, sc, warn) {
-    var m = SIG.mark, cy = SIG.y;
-    if (ui.sigFb.checked) {                                            /* يمين: العلامة أقصى اليمين والنص على شمالها */
-      ctx.drawImage(fbMark(sc), SIG.rightX - m, cy - m / 2, m, m);
-      var t1 = ui.sigFbT.value.replace(/\s+/g, ' ').trim();
-      if (t1) {
-        sigFit(ctx, t1, warn, 'توقيع الفيسبوك');
-        var w1 = ctx.measureText(t1).width;
-        ctx.fillStyle = SIG.color;
-        ctx.fillText(t1, SIG.rightX - m - SIG.gap - w1 / 2, cy);
-      }
-    }
-    if (ui.sigMg.checked) {                                            /* شمال: العلامة أقصى الشمال والنص على يمينها */
-      var lw = logoW();
-      ctx.drawImage(logoMark(sc), SIG.leftX, cy - m / 2, lw, m);
-      var t2 = ui.sigMgT.value.replace(/\s+/g, ' ').trim();
-      if (t2) {
-        sigFit(ctx, t2, warn, 'توقيع المجلة');
-        var w2 = ctx.measureText(t2).width;
-        ctx.fillStyle = SIG.color;
-        ctx.fillText(t2, SIG.leftX + lw + SIG.gap + w2 / 2, cy);
-      }
-    }
+    if (!ui.sigMg.checked) return;
+    var m = SIG.mark, cy = SIG.y, lw = logoW();
+    ctx.drawImage(logoMark(sc), SIG.leftX, cy - m / 2, lw, m);
+    var t = SIG.text;
+    sigFit(ctx, t, warn, 'توقيع المجلة');
+    var w = ctx.measureText(t).width;
+    ctx.fillStyle = SIG.color;
+    ctx.fillText(t, SIG.leftX + lw + SIG.gap + w / 2, cy);
   }
 
   /* ---------- رسم النصوص ---------- */
@@ -303,7 +274,7 @@
   /* ---------- الخطوط ---------- */
   function allText() {
     return ['headline', 'baqaa', 'date', 'mercy', 'name', 'funeral', 'closing'].map(function (k) { return $('f-' + k).value; })
-      .concat([ui.sigFbT.value, ui.sigMgT.value]).join(' ');
+      .concat([SIG.text]).join(' ');
   }
   function loadFonts() {
     var sample = allText() + ' الأربعاء';
@@ -445,14 +416,13 @@
   }
 
   function init() {
-    ui.sigFb = $('s-fb'); ui.sigFbT = $('s-fb-t'); ui.sigMg = $('s-mg'); ui.sigMgT = $('s-mg-t');
+    ui.sigMg = $('s-mg');
     pv = $('cv'); pctx = pv.getContext('2d');
     ['headline', 'baqaa', 'date', 'mercy', 'name', 'funeral', 'closing'].forEach(function (k) {
       $('f-' + k).value = DEFAULTS[k];
       $('f-' + k).addEventListener('input', schedule);
     });
-    ui.sigFbT.value = DEFAULTS.sigFb; ui.sigMgT.value = DEFAULTS.sigMg;
-    [ui.sigFb, ui.sigFbT, ui.sigMg, ui.sigMgT].forEach(function (el) { el.addEventListener('input', schedule); el.addEventListener('change', schedule); });
+    ui.sigMg.addEventListener('change', schedule);
 
     Array.prototype.forEach.call(document.getElementsByName('sex'), function (r) {
       r.addEventListener('change', function () {
