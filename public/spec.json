@@ -1,0 +1,375 @@
+{
+  "name": "قالب نعي - مناسبات صراوة",
+  "canvas": {
+    "width": 1344,
+    "height": 756,
+    "aspect": "16:9"
+  },
+  "export": {
+    "scale": 2,
+    "width": 2688,
+    "height": 1512,
+    "format": "PNG"
+  },
+  "background": {
+    "file": "assets/obituary/background.png",
+    "note": "PNG 1344x756 RGBA. The photo opening inside the gold ring is transparent: alpha 255 at the ring's inner edge, a 15 px gradient band just inside it (255 -> 0), then alpha 0 across the whole rest of the interior. No wide feather and no black vignette; drawn at 2x on export."
+  },
+  "text_zone": {
+    "x": 566,
+    "y": 20,
+    "width": 548,
+    "height": 378,
+    "note": "the only empty black area; no frames, plates or shadows behind text"
+  },
+  "avoid": {
+    "gold_oval_inner": {
+      "cx": 300,
+      "cy": 348,
+      "rx": 206,
+      "ry": 305,
+      "tilt_deg": -2
+    },
+    "mosque_left_edge_x": 1128,
+    "plaque_1_box": {
+      "x": 477,
+      "y": 404,
+      "width": 830,
+      "height": 120
+    },
+    "plaque_2_box": {
+      "x": 400,
+      "y": 556,
+      "width": 905,
+      "height": 172
+    },
+    "roses_box": {
+      "x": 0,
+      "y": 440,
+      "width": 400,
+      "height": 316
+    }
+  },
+  "photo_slot": {
+    "cx": 300,
+    "cy": 348,
+    "rx": 206,
+    "ry": 305,
+    "tilt_deg": -2,
+    "note": "inner edge of the gold ring, measured from the PNG's alpha mask (the ring is not a perfect ellipse; the ellipse is accurate to about +-3 px, the mask itself follows the ring exactly)",
+    "interior_bbox": {
+      "x": 92,
+      "y": 42,
+      "width": 412,
+      "height": 612
+    },
+    "alpha_band_px": 15,
+    "photo_box": {
+      "x": 82,
+      "y": 32,
+      "width": 432,
+      "height": 632
+    },
+    "composite": "draw the photo first (cover-fit into photo_box, no distortion, face centred), then draw the background on top; the background alpha is the mask",
+    "alpha": "255 outside the opening; 255 at the ring's inner edge; linear 255 -> 0 across the 15 px just inside that edge; 0 everywhere else inside. The gold ring and every other pixel stay untouched.",
+    "overscan": "photo_box is 10 px larger than the transparent opening on every side, so no edge of the photo can ever show inside the ring"
+  },
+  "fields": [
+    {
+      "id": "headline",
+      "label_ar": "العنوان (متوفى / متوفاة)",
+      "box": {
+        "x": 566,
+        "y": 20,
+        "width": 548,
+        "height": 60
+      },
+      "align": "center",
+      "font_family": "Noto Kufi Arabic Bold",
+      "font_weight": 700,
+      "font_size_px": 52,
+      "color": "#E7C05E",
+      "line_height_px": 58,
+      "wraps_to_two_lines": false,
+      "max_lines": 1,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": null,
+      "text_male": "متوفى",
+      "text_female": "متوفاة",
+      "rendered_size_px": 52,
+      "rendered_width_px": [
+        170.5
+      ]
+    },
+    {
+      "id": "baqaa",
+      "label_ar": "سطر البقاء",
+      "box": {
+        "x": 566,
+        "y": 84,
+        "width": 548,
+        "height": 46
+      },
+      "align": "center",
+      "font_family": "Noto Naskh Arabic Bold",
+      "font_weight": 700,
+      "font_size_px": 38,
+      "color": "#F3E6C8",
+      "line_height_px": 46,
+      "wraps_to_two_lines": false,
+      "max_lines": 1,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": null,
+      "text_male": "البقاء لله والدوام لله",
+      "text_female": "البقاء لله والدوام لله",
+      "rendered_size_px": 38,
+      "rendered_width_px": [
+        272.5
+      ]
+    },
+    {
+      "id": "date",
+      "label_ar": "سطر التاريخ",
+      "box": {
+        "x": 566,
+        "y": 132,
+        "width": 548,
+        "height": 38
+      },
+      "align": "center",
+      "font_family": "Noto Naskh Arabic SemiBold",
+      "font_weight": 600,
+      "font_size_px": 30,
+      "color": "#E8D7B2",
+      "line_height_px": 38,
+      "wraps_to_two_lines": false,
+      "max_lines": 1,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": null,
+      "text_male": "توفي اليوم الأربعاء (2026/11/18)",
+      "text_female": "توفيت اليوم الأربعاء (2026/11/18)",
+      "rendered_size_px": 30,
+      "rendered_width_px": [
+        423.0
+      ]
+    },
+    {
+      "id": "mercy",
+      "label_ar": "سطر الرحمة",
+      "box": {
+        "x": 566,
+        "y": 172,
+        "width": 548,
+        "height": 42
+      },
+      "align": "center",
+      "font_family": "Noto Naskh Arabic SemiBold",
+      "font_weight": 600,
+      "font_size_px": 32,
+      "color": "#E8D7B2",
+      "line_height_px": 42,
+      "wraps_to_two_lines": false,
+      "max_lines": 1,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": null,
+      "text_male": "إلى رحمة الله تعالى المغفور له بإذن الله تعالى",
+      "text_female": "إلى رحمة الله تعالى المغفور لها بإذن الله تعالى",
+      "rendered_size_px": 32,
+      "rendered_width_px": [
+        508.0
+      ]
+    },
+    {
+      "id": "name",
+      "label_ar": "اسم المتوفى (أكبر سطر)",
+      "box": {
+        "x": 566,
+        "y": 218,
+        "width": 548,
+        "height": 74
+      },
+      "align": "center",
+      "font_family": "Noto Naskh Arabic Bold",
+      "font_weight": 700,
+      "font_size_px": 58,
+      "color": "#FFF4DE",
+      "line_height_px": 74,
+      "wraps_to_two_lines": false,
+      "max_lines": 1,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": null,
+      "text_male": "الحاج/ عبد الرحمن محمد",
+      "text_female": "الحاجة/ فاطمة أحمد",
+      "rendered_size_px": 58,
+      "rendered_width_px": [
+        516.5
+      ]
+    },
+    {
+      "id": "funeral",
+      "label_ar": "سطر الجنازة",
+      "box": {
+        "x": 566,
+        "y": 308,
+        "width": 548,
+        "height": 72
+      },
+      "align": "center",
+      "font_family": "Noto Naskh Arabic SemiBold",
+      "font_weight": 600,
+      "font_size_px": 27,
+      "color": "#DCCCA8",
+      "line_height_px": 36,
+      "wraps_to_two_lines": true,
+      "max_lines": 2,
+      "fit_rule": "shrink font-size 1px at a time until the widest line fits the box width (floor 24px)",
+      "gold_span": "صلاة العصر",
+      "text_male": [
+        "وتشييع الجنازة عقب صلاة العصر من المسجد الكبير",
+        "والدفنه بالمقابر القديمة"
+      ],
+      "text_female": [
+        "وتشييع الجنازة عقب صلاة العصر من المسجد الكبير",
+        "ودفنها بالمقابر القديمة"
+      ],
+      "rendered_size_px": 27,
+      "rendered_width_px": [
+        492.5,
+        220.0
+      ]
+    },
+    {
+      "id": "closing",
+      "label_ar": "الجملة الختامية (داخل البلاك الكريمي)",
+      "box": {
+        "x": 536,
+        "y": 564,
+        "width": 740,
+        "height": 150
+      },
+      "align": "center",
+      "valign": "middle",
+      "font_family": "Noto Naskh Arabic Bold",
+      "font_weight": 700,
+      "font_size_px": 36,
+      "line_height_px": 46,
+      "max_lines": 3,
+      "wrap": "word",
+      "auto_shrink": {
+        "step_px": 1,
+        "min_font_size_px": 24
+      },
+      "colors": {
+        "ink": "#0A0602",
+        "magazine": "#81150F"
+      },
+      "segments": [
+        {
+          "id": "lead",
+          "color": "ink",
+          "text": "هذا وتتقدم"
+        },
+        {
+          "id": "magazine",
+          "color": "magazine",
+          "text": "(صفحة مناسبات صراوة)"
+        },
+        {
+          "id": "body",
+          "color": "ink",
+          "text_male": "بخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب وندعو المولى عز وجل أن يتغمد الفقيد بواسع رحمته",
+          "text_female": "بخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب وندعو المولى عز وجل أن يتغمد الفقيدة بواسع رحمته"
+        }
+      ],
+      "default_lines_male": [
+        "هذا وتتقدم (صفحة مناسبات صراوة)",
+        "بخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب",
+        "وندعو المولى عز وجل أن يتغمد الفقيد بواسع رحمته"
+      ],
+      "default_lines_female": [
+        "هذا وتتقدم (صفحة مناسبات صراوة)",
+        "بخالص التعازي لجميع الأسرة وإلى جميع الأهل والأقارب",
+        "وندعو المولى عز وجل أن يتغمد الفقيدة بواسع رحمته"
+      ],
+      "render": "three lines centred on x=906 inside the cream plaque; the magazine name is drawn in the red, the rest in the ink; draw RTL segments right to left",
+      "measured": "baselines y=604/648/694 in the original, line height 46, block centre y=639",
+      "note": "default_lines reproduce the original composition exactly; if the text is edited, wrap by word into at most 3 lines and shrink 1px at a time until it fits"
+    }
+  ],
+  "sex_switch": {
+    "male": {
+      "headline": "متوفى",
+      "date_verb": "توفي",
+      "mercy": "المغفور له",
+      "funeral_verb": "والدفنه",
+      "honorific": "الحاج/"
+    },
+    "female": {
+      "headline": "متوفاة",
+      "date_verb": "توفيت",
+      "mercy": "المغفور لها",
+      "funeral_verb": "ودفنها",
+      "honorific": "الحاجة/"
+    },
+    "closing_body": {
+      "male": "الفقيد",
+      "female": "الفقيدة"
+    }
+  },
+  "signatures": {
+    "band": {
+      "y_center": 742,
+      "max_mark_px": 24,
+      "note": "strip under plaque 2; must stay clear of the roses (x < 420) and the plaque (y < 728)"
+    },
+    "items": [
+      {
+        "id": "sig_facebook",
+        "side": "right",
+        "anchor_x": 1310,
+        "y_center": 742,
+        "mark": "facebook",
+        "mark_size_px": 24,
+        "gap_px": 8,
+        "text": "صفحة مناسبات صراوة",
+        "font_family": "Noto Naskh Arabic SemiBold",
+        "font_weight": 600,
+        "font_size_px": 20,
+        "color": "#C9B896",
+        "align": "center",
+        "visible": true,
+        "toggle_field": "show_sig_facebook",
+        "text_editable": true
+      },
+      {
+        "id": "sig_magazine",
+        "side": "left",
+        "anchor_x": 440,
+        "y_center": 742,
+        "mark": "logo",
+        "mark_size_px": 24,
+        "gap_px": 8,
+        "text": "مجلة مناسبات صراوة",
+        "font_family": "Noto Naskh Arabic SemiBold",
+        "font_weight": 600,
+        "font_size_px": 20,
+        "color": "#C9B896",
+        "align": "center",
+        "visible": true,
+        "toggle_field": "show_sig_magazine",
+        "text_editable": true
+      }
+    ]
+  },
+  "known_limitations": [
+    "The two signatures sit in the only clean strip (y 728-756) and are drawn by the page, not baked.",
+    "The photo opening is transparent; the photo must be drawn on the full photo_box (432x632 at 82,32) behind the background or black shows through the 15 px edge band.",
+    "The opening is not a perfect ellipse: follow photo_box, not a hand-drawn ellipse, so the photo reaches the ring all the way round."
+  ],
+  "typography_notes": [
+    "All text sits directly on the black: cream #F3E6C8 on #0B0B0B is 15.9:1, gold #E7C05E is 10.6:1.",
+    "Latin digits and parentheses in the date fall back to a Latin face at the same weight.",
+    "The name is the largest element on the page (58px vs 52px headline).",
+    "Closing line: 36px at 1x, red #81150F on cream is 8.1:1, ink #0A0602 is 17.4:1."
+  ]
+}

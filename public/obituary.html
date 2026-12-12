@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>صورة نعي — لوحة تحكم مناسبات صراوة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=Noto+Kufi+Arabic:wght@700&family=Noto+Naskh+Arabic:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="obituary.css">
+<script>
+/* حماية الصفحة: نفس فحص جلسة لوحة التحكم (admin.html). الصفحة تبقى مخفية لحد ما الجلسة تتأكد، وأي فشل يرجّع لتسجيل الدخول. */
+(function(){
+  var d=document.documentElement,t="";
+  try{t=sessionStorage.getItem("adm_t")||JSON.parse(localStorage.getItem("sr_tok"))||""}catch(e){}
+  function out(m){
+    try{if(!/صلاحية/.test(m||""))sessionStorage.setItem("sr_next","admin.html")}catch(e){}
+    location.replace("index.html");
+  }
+  if(!t){out();return}
+  fetch("/api",{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({token:t,action:"ver"})})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(j&&!j.error){d.classList.add("ok")}
+      else{
+        if(j&&j.error==="expired"){try{sessionStorage.removeItem("adm_t");localStorage.removeItem("sr_tok");localStorage.removeItem("sr_u")}catch(e){}}
+        out(j&&j.error);
+      }
+    })
+    .catch(function(){out()});
+})();
+</script>
+</head>
+<body>
+<header>
+  <a class="back" href="admin.html">→ لوحة التحكم</a>
+  <b>صورة نعي</b>
+</header>
+
+<main class="ob">
+  <!-- ===== الفورم ===== -->
+  <section class="ob-form" aria-label="بيانات النعي">
+    <div class="card">
+      <h2>النوع</h2>
+      <div class="radios" role="radiogroup" aria-label="ذكر أو أنثى">
+        <label><input type="radio" name="sex" value="m" checked> ذكر</label>
+        <label><input type="radio" name="sex" value="f"> أنثى</label>
+      </div>
+      <p class="hint">اختيار النوع بيبدّل الصياغة لوحده (متوفى/متوفاة، توفي/توفيت، المغفور له/لها، والدفنه/ودفنها، الحاج/الحاجة، الفقيد/الفقيدة) في كل الحقول.</p>
+    </div>
+
+    <div class="card">
+      <h2>النصوص</h2>
+      <label for="f-headline">العنوان</label>
+      <input id="f-headline" type="text" autocomplete="off">
+      <label for="f-baqaa">البقاء لله والدوام لله</label>
+      <input id="f-baqaa" type="text" autocomplete="off">
+      <label for="f-date">سطر التاريخ</label>
+      <input id="f-date" type="text" autocomplete="off">
+      <label for="f-mercy">سطر الرحمة</label>
+      <input id="f-mercy" type="text" autocomplete="off">
+      <label for="f-name">اسم المتوفى</label>
+      <input id="f-name" type="text" autocomplete="off">
+      <label for="f-funeral">سطر الجنازة (سطرين)</label>
+      <textarea id="f-funeral" rows="2"></textarea>
+      <label for="f-closing">الجملة الختامية (جوه البلاك الكريمي، لحد 3 سطور)</label>
+      <textarea id="f-closing" rows="3"></textarea>
+      <div id="warn" class="warn" role="status" hidden></div>
+    </div>
+
+    <div class="card">
+      <h2>صورة المتوفى</h2>
+      <div class="row">
+        <label class="btn pick" for="f-photo">اختيار صورة</label>
+        <input id="f-photo" type="file" accept="image/*" hidden>
+        <button type="button" id="b-clear" class="btn o" disabled>إزالة الصورة</button>
+      </div>
+      <p class="hint" id="photo-note">مفيش صورة مختارة (الفتحة هتفضل سودا).</p>
+      <div class="row zoomrow">
+        <button type="button" id="b-out" class="btn o sq" aria-label="تصغير" disabled>−</button>
+        <output id="zv" class="zv">×1.00</output>
+        <button type="button" id="b-in" class="btn o sq" aria-label="تكبير" disabled>+</button>
+        <button type="button" id="b-reset" class="btn o" disabled>رجّع الصورة لمكانها</button>
+      </div>
+      <p class="hint">اسحب الصورة داخل الفتحة بالماوس أو بإصبعك. التكبير بعجلة الماوس أو بإصبعين أو بزرارَي + و −، من ×1 لـ ×4.</p>
+    </div>
+
+    <div class="card">
+      <h2>التوقيعات (تحت البلاك)</h2>
+      <label class="chk"><input id="s-fb" type="checkbox" checked> إظهار توقيع صفحة فيسبوك</label>
+      <input id="s-fb-t" type="text" autocomplete="off" aria-label="نص توقيع صفحة فيسبوك">
+      <label class="chk"><input id="s-mg" type="checkbox" checked> إظهار توقيع المجلة</label>
+      <input id="s-mg-t" type="text" autocomplete="off" aria-label="نص توقيع المجلة">
+    </div>
+
+    <div class="card dl">
+      <button type="button" id="b-dl" class="btn g big">تنزيل الصورة (PNG 2688×1512)</button>
+      <p class="hint" id="dl-note"></p>
+    </div>
+  </section>
+
+  <!-- ===== المعاينة ===== -->
+  <section class="ob-prev" aria-label="المعاينة">
+    <div class="stage" id="stage">
+      <canvas id="cv" width="1344" height="756" role="img" aria-label="معاينة صورة النعي"></canvas>
+      <div id="hit" class="hit" aria-hidden="true"></div>
+      <div id="load" class="load">جارٍ تحميل الخلفية والخطوط...</div>
+    </div>
+    <p class="hint c">المعاينة بمقاس 1344×756، والتنزيل بالضعف بنفس الرسم بالظبط.</p>
+  </section>
+</main>
+<script src="obituary.js"></script>
+</body>
+</html>
