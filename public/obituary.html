@@ -75,12 +75,17 @@
 
     <div class="card dl">
       <button type="button" id="b-dl" class="btn g big">تنزيل الصورة (PNG 2688×1512)</button>
+      <button type="button" id="b-art" class="btn o big" style="margin-top:8px">تحويل إلى مقال</button>
       <p class="hint" id="dl-note"></p>
     </div>
   </section>
 
   <!-- ===== المعاينة ===== -->
   <section class="ob-prev" aria-label="المعاينة">
+    <div class="card tplbar">
+      <label for="tpl">القالب</label>
+      <select id="tpl" aria-label="اختيار القالب"></select>
+    </div>
     <div class="stage" id="stage">
       <canvas id="cv" width="1344" height="756" role="img" aria-label="معاينة صورة النعي"></canvas>
       <div id="hit" class="hit" aria-hidden="true"></div>

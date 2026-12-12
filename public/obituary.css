@@ -52,3 +52,8 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;accent-color:var(-
 .emb .ob{padding:10px 4px}
 .emb .ob-prev{top:8px}
 @media(max-width:900px){.photoctl .sp{display:none}}
+
+.tplbar{display:flex;align-items:center;gap:10px;padding:8px 14px;margin:0 0 10px}
+.tplbar label{margin:0;white-space:nowrap}
+.tplbar select{flex:1;font:inherit;font-weight:600;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fffdf6;color:var(--ink)}
+.tplbar select:focus{outline:2px solid var(--acc);outline-offset:0}

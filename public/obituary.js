@@ -25,7 +25,20 @@
   F.closing.cx = F.closing.x + F.closing.w / 2;           /* 906 */
   F.closing.cy = F.closing.y + F.closing.h / 2;           /* 639 */
 
-  var SIG = { y: 742, mark: 24, gap: 8, size: 20, wt: 600, color: '#C9B896', leftX: 440, maxTextW: 380, text: 'مجلة مناسبات صراوة' };
+/* الشريط النضيف تحت البلاك: y من 725 لـ 756 (الورد على الشمال لحد x≈420). التوقيع جوه إطار، بيبدأ من الشمال (leftX) والأيقونة على يمين النص. */
+  var SIG = { y: 740.5, frameH: 29, pad: 14, mark: 22, gap: 8, size: 23, wt: 700, color: '#F3E6C8', accent: '#E7C05E', leftX: 440, maxTextW: 380, text: 'مجلة مناسبات صراوة' };
+
+  /* ---------- القوالب ----------
+     كل قالب = خلفية PNG بنفس المقاسات والفتحة الشفافة للصورة (نفس spec.json) + ألوان اختيارية.
+     لإضافة قالب جديد: حط الـ PNG في assets/obituary/ وزوّد سطر هنا.
+     ملحوظة: القالبين 2 و3 نسخ بألوان مختلفة من نفس الخلفية، بدّل ملفاتهم بتصميمك. */
+  var TEMPLATES = [
+    { id: 't1', name: 'القالب الذهبي', bg: 'assets/obituary/background.png' },
+    { id: 't2', name: 'القالب الفضي', bg: 'assets/obituary/background2.png', headline: '#D9DEE6', gold: '#E6EAF0', sig: '#EEF1F5', accent: '#D9DEE6' },
+    { id: 't3', name: 'القالب الأخضر', bg: 'assets/obituary/background3.png', headline: '#8FE8C0', gold: '#8FE8C0', sig: '#E6F7EE', accent: '#8FE8C0' }
+  ];
+  var BASE_COL = { headline: '#E7C05E', gold: '#E7C05E', sig: '#F3E6C8', accent: '#E7C05E' };
+  var tplImgs = {}, curTpl = 0;
 
   var DEFAULTS = {
     headline: 'متوفى',
@@ -138,14 +151,14 @@
   var cache = {};
   function logoW() { return SIG.mark * logo.naturalWidth / logo.naturalHeight; }
   function logoMark(s) {
-    var k = 'lg' + s;
+    var k = 'lg' + s + SIG.accent;
     if (cache[k]) return cache[k];
     var c = document.createElement('canvas');
     c.width = Math.round(logoW() * s); c.height = Math.round(SIG.mark * s);
     var g = c.getContext('2d');
     g.drawImage(logo, 0, 0, c.width, c.height);
     g.globalCompositeOperation = 'source-in';
-    g.fillStyle = SIG.color;
+    g.fillStyle = SIG.accent;
     g.fillRect(0, 0, c.width, c.height);
     return (cache[k] = c);
   }
@@ -157,16 +170,28 @@
     if (ctx.measureText(text).width > SIG.maxTextW + 0.5) warn.push(label);
     return s;
   }
-  /* توقيع المجلة بس: العلامة (اللوجو) أقصى الشمال على x=440 والنص على يمينها، مركزهم y=742 */
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  /* توقيع المجلة جوه إطار: الإطار بيبدأ من الشمال (x=440)، النص جواه والأيقونة (اللوجو) على يمين النص */
   function drawSigs(ctx, sc, warn) {
     if (!ui.sigMg.checked) return;
-    var m = SIG.mark, cy = SIG.y, lw = logoW();
-    ctx.drawImage(logoMark(sc), SIG.leftX, cy - m / 2, lw, m);
-    var t = SIG.text;
+    var m = SIG.mark, cy = SIG.y, lw = logoW(), t = SIG.text;
     sigFit(ctx, t, warn, 'توقيع المجلة');
     var w = ctx.measureText(t).width;
+    var fw = SIG.pad + w + SIG.gap + lw + SIG.pad, fx = SIG.leftX, fy = cy - SIG.frameH / 2;
+    roundRectPath(ctx, fx, fy, fw, SIG.frameH, SIG.frameH / 2);
+    ctx.fillStyle = '#0B0B0B'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = SIG.accent; ctx.stroke();
     ctx.fillStyle = SIG.color;
-    ctx.fillText(t, SIG.leftX + lw + SIG.gap + w / 2, cy);
+    ctx.fillText(t, fx + SIG.pad + w / 2, cy);
+    ctx.drawImage(logoMark(sc), fx + SIG.pad + w + SIG.gap, cy - m / 2, lw, m);
   }
 
   /* ---------- رسم النصوص ---------- */
@@ -256,6 +281,28 @@
     drawSigs(ctx, sc, warn);
     ctx.restore();
     return warn;
+  }
+
+  function applyTemplate(i) {
+    var t = TEMPLATES[i];
+    curTpl = i;
+    F.headline.color = t.headline || BASE_COL.headline;
+    F.funeral.gold = t.gold || BASE_COL.gold;
+    SIG.color = t.sig || BASE_COL.sig;
+    SIG.accent = t.accent || BASE_COL.accent;
+    bg = tplImgs[t.id];
+  }
+  function chooseTemplate(i) {
+    var t = TEMPLATES[i];
+    if (tplImgs[t.id]) { applyTemplate(i); schedule(); return; }
+    $('load').hidden = false; $('load').textContent = 'جارٍ تحميل القالب...';
+    loadImg(t.bg).then(function (img) {
+      tplImgs[t.id] = img; $('load').hidden = true;
+      applyTemplate(i); schedule();
+    }).catch(function () {
+      $('load').hidden = true; $('tpl').value = String(curTpl);
+      note('تعذّر تحميل القالب: ' + t.name);
+    });
   }
 
   /* ---------- المعاينة ---------- */
@@ -380,6 +427,32 @@
     $('b-clear').addEventListener('click', function () { photo.img = null; photo.iw = photo.ih = 0; photo.offsetX = photo.offsetY = 0; photo.scale = 1; syncPhotoUI(); schedule(); });
   }
 
+  /* ---------- تحويل إلى مقال ---------- */
+  var VERSE = 'إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ';
+  function hashtag(s) { s = (s || '').replace(/\s+/g, ' ').trim(); return s ? '#' + s.replace(/ /g, '_') : ''; }
+  function one(id) { return $(id).value.replace(/\s+/g, ' ').trim(); }
+  function articleData() {
+    var fem = document.querySelector('input[name=sex]:checked').value === 'f';
+    var title = (fem ? 'توفيت ' : 'توفي ') + one('f-name');
+    var parts = [hashtag($('f-headline').value), hashtag($('f-baqaa').value), one('f-date'), one('f-mercy'), one('f-name')]
+      .concat(paras('f-funeral'), [VERSE], paras('f-closing'))
+      .filter(Boolean);
+    return { title: title.trim(), body: parts.join('\n\n') };
+  }
+  function toArticle() {
+    var d = articleData();
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'obit-article', title: d.title, body: d.body }, location.origin);
+      note('تم نقل البيانات لمقال جديد في تبويب المقالات.');
+      return;
+    }
+    var txt = d.title + '\n\n' + d.body;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { note('تم نسخ نص المقال (العنوان + التفاصيل). الصقه في مقال جديد.'); },
+        function () { note('تعذّر النسخ تلقائيًا. افتح الصفحة من لوحة التحكم.'); });
+    } else note('افتح الصفحة من لوحة التحكم عشان التحويل لمقال يشتغل.');
+  }
+
   /* ---------- التنزيل ---------- */
   function fileName() {
     var n = $('f-name').value.replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -423,6 +496,9 @@
       $('f-' + k).addEventListener('input', schedule);
     });
     ui.sigMg.addEventListener('change', schedule);
+    var sel = $('tpl');
+    TEMPLATES.forEach(function (t, i) { var o = document.createElement('option'); o.value = String(i); o.textContent = t.name; sel.appendChild(o); });
+    sel.addEventListener('change', function () { chooseTemplate(+sel.value); });
 
     Array.prototype.forEach.call(document.getElementsByName('sex'), function (r) {
       r.addEventListener('change', function () {
@@ -436,15 +512,16 @@
     });
     $('f-photo').addEventListener('change', onFile);
     $('b-dl').addEventListener('click', download);
+    $('b-art').addEventListener('click', toArticle);
     bindGestures();
     syncPhotoUI();
 
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', schedule);
 
     /* الخلفية واللوجو يتحمّلوا مرة واحدة، والخطوط لازم تخلص قبل أول رسم */
-    Promise.all([loadImg('assets/obituary/background.png'), loadImg('assets/obituary/logo.png'), loadFonts()])
+    Promise.all([loadImg(TEMPLATES[0].bg), loadImg('assets/obituary/logo.png'), loadFonts()])
       .then(function (r) {
-        bg = r[0]; logo = r[1]; ready = true;
+        tplImgs[TEMPLATES[0].id] = r[0]; logo = r[1]; applyTemplate(0); ready = true;
         $('load').hidden = true;
         if (!fontsOK) note('تنبيه: الخطوط العربية ما اتحمّلتش. المعاينة بخط بديل والتنزيل هيتمنع لحد ما تتحمّل.');
         render();
